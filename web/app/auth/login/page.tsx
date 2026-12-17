@@ -1,11 +1,15 @@
-import { LoginForm } from "@/components/login-form";
+import { Suspense } from "react";
+import { CredentialForm } from "@/components/auth/credential-form";
+import { authDestination } from "@/components/auth/destinations";
 
-export default function Page() {
-  return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="w-full max-w-sm">
-        <LoginForm />
-      </div>
-    </div>
-  );
+export const metadata = { title: "Sign in" };
+
+async function SignIn({ searchParams }: { searchParams: Promise<{ area?: string; next?: string }> }) {
+  const { area, next } = await searchParams;
+  const customer = area === "customer";
+  return <CredentialForm key={customer ? "customer" : "team"} mode={customer ? "customer" : "login"} destination={authDestination(next, customer ? "/my" : "/protected")} />;
+}
+
+export default function Page({ searchParams }: { searchParams: Promise<{ area?: string; next?: string }> }) {
+  return <Suspense fallback={<p role="status">Loading sign in…</p>}><SignIn searchParams={searchParams} /></Suspense>;
 }

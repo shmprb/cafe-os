@@ -1,11 +1,13 @@
-import { SignUpForm } from "@/components/sign-up-form";
+import { Suspense } from "react";
+import { CredentialForm } from "@/components/auth/credential-form";
 
-export default function Page() {
-  return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="w-full max-w-sm">
-        <SignUpForm />
-      </div>
-    </div>
-  );
+export const metadata = { title: "Join Café OS", };
+
+async function Join({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
+  const { kind } = await searchParams;
+  return <CredentialForm mode="signup" destination="/onboarding" initialKind={kind} />;
+}
+
+export default function Page({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
+  return <Suspense fallback={<p role="status">Loading account setup…</p>}><Join searchParams={searchParams} /></Suspense>;
 }

@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 
 /**
  * Especially important if using Fluid compute: Don't put this client in a
@@ -7,6 +8,7 @@ import { cookies } from "next/headers";
  * it.
  */
 export async function createClient() {
+  await io();
   const cookieStore = await cookies();
 
   return createServerClient(

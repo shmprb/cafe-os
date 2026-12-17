@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import {localAdmin} from "./local-admin.mjs"
+import {seedLoyalty} from "./loyalty-demo.mjs"
 import { createClient } from "@supabase/supabase-js";
 
 const projectUrl = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321");
@@ -36,27 +36,6 @@ function checked(result, operation) {
   return result.data;
 }
 
-function localAdmin() {
-  const result = spawnSync(process.execPath, [
-    resolve("node_modules/supabase/dist/supabase.js"), "status", "-o", "env",
-  ], { encoding: "utf8" });
-
-  if (result.error || result.status !== 0) {
-    throw new Error("Start the local Supabase stack before loading demo records.");
-  }
-  const values = new Map();
-  for (const line of result.stdout.split(/\r?\n/)) {
-    const match = line.match(/^(API_URL|SECRET_KEY|SERVICE_ROLE_KEY)="?([^"]+)"?$/);
-    if (match) values.set(match[1], match[2]);
-  }
-  const localUrl = values.get("API_URL");
-  const secret = values.get("SECRET_KEY") ?? values.get("SERVICE_ROLE_KEY");
-  assert.ok(localUrl && new URL(localUrl).origin === projectUrl.origin,
-    "The application URL must match the local Supabase stack.");
-  assert.ok(secret, "The local Supabase stack did not report an admin key.");
-  return client(secret);
-}
-
 async function seed() {
   const admin = localAdmin();
   const demoUsers = new Map();
@@ -68,7 +47,11 @@ async function seed() {
     if (users.length < 100) break;
   }
 
-  const memberships = [];
+  const customerEmail="aarav@cornercup.example.com"
+ const {users}=checked(await admin.auth.admin.listUsers({perPage:1000}),"Check demo customer")
+ let portal=users.find(x=>x.email===customerEmail)
+ if(!portal)portal=checked(await admin.auth.admin.createUser({email:customerEmail,password,email_confirm:true}),"Create demo portal").user
+ const memberships = [];
   const assignments = [];
   for (const account of accounts) {
     let userId = demoUsers.get(account.email);
@@ -95,7 +78,8 @@ async function seed() {
   ]) {
     checked(await admin.from(table).upsert(records, { ignoreDuplicates: true }), "Seed " + table);
   }
-  console.log("Seeded two fictional cafés, three outlets, three customer records and three demo logins.");
+  await seedLoyalty(customers,portal.id,memberships[1].user_id)
+ console.log("Demo ready with two cafés, three outlets, four logins and shared points.")
 }
 
 async function verify() {
@@ -110,22 +94,24 @@ async function verify() {
     const results = await Promise.all([
       scoped.from("organisations").select("id,name"),
       scoped.from("outlets").select("id"),
-      scoped.from("customers").select("id"),
       scoped.from("organisation_memberships").select("organisation_id,role"),
-      scoped.from("customers").select("id").in("id", customers
-        .filter((customer) => !account.outlets.includes(customer.registration_outlet_id))
-        .map((customer) => customer.id)),
-    ]);
-    const [cafes, availableOutlets, availableCustomers, memberships, restrictedCustomers] =
-      results.map((result) => checked(result, "Read with " + account.email));
-    assert.deepEqual(cafes, [account.cafe]);
-    assert.deepEqual(memberships, [{ organisation_id: account.cafe.id, role: account.role }]);
-    assert.deepEqual(availableOutlets.map(({ id }) => id).sort(), [...account.outlets].sort());
-    assert.deepEqual(availableCustomers.map(({ id }) => id).sort(), customers
-      .filter((customer) => account.outlets.includes(customer.registration_outlet_id))
-      .map((customer) => customer.id).sort());
-    assert.deepEqual(restrictedCustomers, [], "Known out-of-scope customer IDs must stay inaccessible.");
-
+      scoped.rpc("cafe_workspace"),
+    ])
+    const [cafes,availableOutlets,memberships,workspace]=results.map(r=>checked(r,"Workspace read"))
+    assert.deepEqual(cafes,[account.cafe])
+    assert.deepEqual(memberships,[{organisation_id:account.cafe.id,role:account.role}])
+    assert.deepEqual(availableOutlets.map(x=>x.id).sort(),[...account.outlets].sort())
+    assert.equal(workspace.cafe.id,account.cafe.id)
+    for(const table of ['customers','loyalty_sales','loyalty_reversals','loyalty_ledger','cafe_audit_events']){
+      assert.equal((await scoped.from(table).select("id")).error?.code,'42501')
+    }
+    const lookup=(o,c=cornerCup.id)=>scoped.rpc('cafe_find_loyalty_customer',{p_cafe:c,p_outlet:o,p_phone:'+919820022222'})
+    if(account.role==='staff'){
+      assert.equal(checked(await lookup(market.id),'Cross-branch lookup').id,customers[1].id)
+      assert.equal((await lookup(riverside.id)).error.code,'42501')
+      assert.equal((await scoped.rpc('cafe_directory',{c:cornerCup.id})).error.code,'42501')
+    }
+    assert.equal((await lookup(account.cafe===dailyDrip?market.id:station.id,account.cafe===dailyDrip?cornerCup.id:dailyDrip.id)).error.code,"42501")
     const change = await scoped.from("organisations").update({ name: account.cafe.name }).eq("id", account.cafe.id);
     assert.equal(change.error?.code, "42501", "Demo accounts have read-only access to the foundation.");
     console.log(account.cafe.name + " " + account.role + " sees only the expected outlets and customer records.");
@@ -144,4 +130,3 @@ try {
   console.error(error.message);
   process.exitCode = 1;
 }
-

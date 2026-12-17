@@ -1,0 +1,60 @@
+import {localCode} from "./mail";
+import {test,expect} from "@playwright/test";
+import {createHmac,randomUUID} from "node:crypto";
+import pg from "pg";
+
+function totp(key:string){
+ const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+ let bits=0,buffer=0
+ const bytes:number[]=[]
+ for(const digit of key.toUpperCase().replace(/\s|=/g,"")){
+  buffer=(buffer<<5)|alphabet.indexOf(digit)
+  bits+=5
+  if(bits>=8){bits-=8;bytes.push((buffer>>bits)&255)}
+ }
+ const counter=Buffer.alloc(8)
+ counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)))
+ const hash=createHmac('sha1',Buffer.from(bytes)).update(counter).digest()
+ return String((hash.readUInt32BE(hash[19]&15)&0x7fffffff)%1000000).padStart(6,'0')
+}
+
+test("invited owner verifies email, enrols authenticator and activates loyalty",async({page,baseURL})=>{
+ expect(new URL(baseURL!).hostname).toBe('127.0.0.1')
+ const user="cafe-test-"+randomUUID().slice(0,8)
+ const email=user+"@example.test"
+ const db=new pg.Client({host:'127.0.0.1',port:54322,user:'postgres',password:'postgres',database:'postgres'})
+ await db.connect()
+ const {rows:[record]}=await db.query("select public.cafe_issue_owner_invite($1) as code",[email]).finally(()=>db.end())
+ const errors:string[]=[]
+ page.on("pageerror",error=>errors.push(error.name))
+ await page.goto("/auth/sign-up?kind=owner")
+ await expect(page.locator('form.auth-form')).toHaveAttribute('method',/post/i)
+ await page.getByLabel('Email address').fill(email)
+ await page.getByLabel('Invitation code').fill(record.code)
+ await page.locator("input[name=password]").fill("LocalCafeDemo26!")
+ await page.getByRole('button',{name:'Create account'}).click()
+ await expect(page.getByRole('heading',{name:'Check your email'})).toBeVisible()
+ await page.getByLabel('6-digit code').fill(await localCode(email,"Confirm"))
+ await page.getByRole('button',{name:'Verify email code'}).click()
+ await page.getByRole('link',{name:/Set up two-step verification/}).click()
+ await page.getByRole('button',{name:'Set up authenticator'}).click()
+ await expect(page.getByAltText('Authenticator setup QR code')).toBeVisible()
+ await expect.poll(async()=>page.getByAltText('Authenticator setup QR code').evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+ await page.getByText('Show manual setup key').click()
+ const secret=(await page.locator('code.auth-secret').textContent())!.trim()
+ await page.getByLabel('Authenticator code').fill(totp(secret))
+ await page.getByRole('button',{name:'Verify code'}).click()
+ await page.getByLabel('Café name').fill("Test Café "+user.slice(-8))
+ await page.getByLabel('First outlet name').fill("Test Outlet")
+ await page.getByRole('button',{name:'Continue',exact:true}).click()
+ await page.getByRole('button',{name:'Save workspace'}).click()
+ await page.locator('select[name=item]').selectOption("Cookie")
+ await page.locator('input[name=size]').fill("One")
+ await page.locator('input[name=cost]').fill("250")
+ await page.locator('input[name=minimum]').fill("150")
+ await page.getByRole('button',{name:'Save reward'}).click()
+ await page.getByRole('button',{name:'Activate loyalty'}).click()
+ await expect(page).toHaveURL(/\/protected\/owner$/)
+ await expect(page.getByRole('heading',{name:'Overview'})).toBeVisible()
+ expect(errors).toEqual([])
+})

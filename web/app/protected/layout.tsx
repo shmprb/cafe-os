@@ -1,19 +1,16 @@
-import { AuthButton } from "@/components/auth-button";
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { WorkspaceShell } from "@/components/layout/workspace-shell";
+import { loadWorkspace } from "@/lib/workspace";
 
-export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-screen">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-5 py-4">
-          <span className="font-semibold">Café OS</span>
-          <Suspense>
-            <AuthButton />
-          </Suspense>
-        </div>
-      </header>
-      <main className="mx-auto max-w-4xl px-5 py-8">{children}</main>
-    </div>
-  );
+async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
+  const { cafe, email, links, aal } = await loadWorkspace();
+  if (!cafe) redirect(links.length ? "/my" : "/onboarding");
+  if (cafe.role === "owner" && aal !== "aal2") redirect("/auth/mfa");
+  if (!cafe.ready) redirect("/onboarding");
+  return <WorkspaceShell name={cafe.name} role={cafe.role} email={email}>{children}</WorkspaceShell>;
 }
 
+export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<p className="loading" role="status">Loading workspace…</p>}><WorkspaceLayout>{children}</WorkspaceLayout></Suspense>;
+}

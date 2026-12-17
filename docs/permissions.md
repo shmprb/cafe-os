@@ -1,0 +1,16 @@
+# Access boundaries
+
+| Identity | Permitted operations |
+|---|---|
+| Guest | Sign in, confirm a code, recover access |
+| Verified account without a membership | Consume an invitation addressed to the same verified email |
+| Customer with a portal link | Read that membership's own rewards and history, approve or decline requests, submit privacy requests |
+| Staff | Find a customer through exact phone lookup, register with permission, check out and see their own activity at active assigned outlets |
+| Owner with authenticator verification | Manage their business and its outlets, team and versioned programme, handle corrections and interruptions, audit and process privacy requests |
+| Operator | Issue owner invitations from a trusted environment |
+
+The owner invitation command uses a server-only operator client. Local demo administration is limited to a local Supabase stack. The browser uses a publishable key and the signed-in user's session. The server validates an explicit operation list. Database functions independently verify the session, membership, assignments and the applicable customer link. Never expose operator keys in NEXT_PUBLIC variables.
+
+Staff invitations and owner invitations expire after 48 hours. Customer link codes expire after 15 minutes. Only a hash is retained in the database. A lost mailbox requires owner review of existing purchase evidence and a fresh invitation. Issuing a replacement disconnects the previous link immediately. Record the method checked without copying sensitive evidence into the audit log.
+
+Incident response begins by suspending affected access, preserving the receipt and request references, checking reservations and reviewing owner audit history. Follow the privacy and backup procedures before restoring access.

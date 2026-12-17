@@ -1,16 +1,12 @@
 # Café OS
 
-Café OS is a planned loyalty and customer management tool for independent cafés and small restaurant chains in India. The first release will let a café keep its existing POS, look up a customer by phone, record a loyalty checkout, and track rewards and corrections. The initial development budget is ₹5,000–15,000. Local development uses fictional data.
+Café OS runs loyalty alongside a café's POS. The owner sets up outlets, staff, earning and free food or coffee rewards. Staff look up customers by mobile and record the eligible subtotal against the printed receipt. Customers sign in with a verified email to see points and approve a reward. Owners review reversals, corrections and interrupted checkouts with an authenticator.
 
-## Where development stands
+The current release is for local rehearsal with fictional records. See [pilot readiness](docs/pilot-readiness.md) before any real-customer use.
 
-Phase 1 has a Next.js app in [web](web) and a [local database migration](web/supabase/migrations/20261217000100_cafe_tenant_foundation.sql). The migration adds cafés, outlets, staff assignments, and basic customer records. Supabase restricts reads using the signed-in user's café and outlet assignments. The [Phase 1 roadmap](ROADMAP.md) records the prototype review and upcoming milestones.
+## Start the local demo in Windows
 
-The Corner Cup prototype is [in Downloads](<C:/Users/Saanv/Downloads/cafe-loyalty-prototype.html>). To view it, open the HTML file in a browser. Its sample transactions and changes live in page memory and reset on reload. The code review and local JavaScript checks are documented in the roadmap.
-
-## Run the starter locally
-
-Open Docker Desktop. In PowerShell, run these commands from the project folder to install the locked dependencies and start Supabase. The Docker network creation only runs when the network is absent.
+Open Docker Desktop. From the project folder, run the following commands.
 
 ```powershell
 Set-Location .\web
@@ -19,47 +15,53 @@ if (-not (docker network ls --filter 'name=^cafe-os-local$' --format '{{.Name}}'
   docker network create --driver bridge --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 cafe-os-local
 }
 npx.cmd supabase start --network-id cafe-os-local
+npx.cmd supabase migration up
 ```
 
-On a fresh checkout, create `.env.local` next to `package.json`. Use the Project URL and Publishable key printed by the local Supabase CLI. Keep the secret key out of the app and version control.
-
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=replace_with_the_local_publishable_key
-```
-
-Start Next.js and open the [local app](http://127.0.0.1:3000) and [Supabase Studio](http://127.0.0.1:54323).
+For a fresh checkout, copy `.env.example` to `.env.local`. Set the application URL to the local Supabase Project URL and use its publishable key. Keep the admin key out of the app and version control.
 
 ```powershell
+npm.cmd run demo:seed
 npm.cmd run dev -- --hostname 127.0.0.1
 ```
 
-### Try the two café demo
+Open [Café OS](http://127.0.0.1:3000/auth/login). Use the fictional team password `LocalCafeDemo26!`. An owner sets up a two-step authenticator the first time. From the **Customer** tab, enter the customer email and read the six-digit code from the [local mail inbox](http://127.0.0.1:54324).
 
-From `web`, run these commands once the local Supabase stack is running. They add the tables and fictional records and check permissions with the demo logins.
+| Email | Role |
+|---|---|
+| staff@cornercup.example.com | Market Road staff |
+| owner@cornercup.example.com | Corner Cup owner with Market Road and Riverside |
+| owner@dailydrip.example.com | Daily Drip owner with Station Road |
+| aarav@cornercup.example.com | Corner Cup customer, mobile 9820011111 |
+
+Aarav starts with 1,200 available points in a fresh demo. Enter ₹300 and choose Premium coffee to rehearse the 1,000-point reward. After the customer approves and the cashier saves the POS receipt, the expected balance is 200 available and 30 pending. The preset Meera number is 9820022222. The same Aarav number at Daily Drip belongs to a separate café record.
+
+### Invite an owner
+
+From the web directory, run `npm.cmd run pilot:invite -- new.owner@example.com` on the local fictional stack. Treat the returned 48-hour code as private. Open **Create your account**, choose Café owner, paste the code and verify the account through the local inbox. The owner chooses the café and outlet, confirms the rate, sets a reward and enables checkout.
+
+### Run the checks
 
 ```powershell
-npx.cmd supabase migration up --local
-npm.cmd run demo:seed
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd run test:unit
+npm.cmd run test:db
 npm.cmd run test:tenant-isolation
+npm.cmd run test:restore
+npm.cmd run reconcile
+npm.cmd run build
+npm.cmd run test:e2e
 ```
 
-Open the [login page](http://127.0.0.1:3000/auth/login) and try each account. The sample password is `LocalCafeDemo26!` for these fictional local accounts. Sign out before switching accounts.
+Database and restore tests use disposable fictional databases. Browser tests use Chrome by default. Keep Supabase running while testing. On this Windows installation the CLI reports wildcard listeners even on the loopback-configured bridge. Use a private local environment with fictional records and consult the [listener check](docs/pilot-readiness.md#check-the-local-environment). To stop the stack while keeping the database volume, run `npx.cmd supabase stop` from the web directory. Stop Next.js with Ctrl+C.
 
-| Demo email | What the account can see |
-| --- | --- |
-| `owner@cornercup.example.com` | Corner Cup, both outlets, Aarav Rao and Meera Shah |
-| `staff@cornercup.example.com` | Corner Cup, Market Road only, Aarav Rao |
-| `owner@dailydrip.example.com` | Daily Drip, Station Road, Kabir Das |
+## Product and operations
 
-The seed command is restricted to a local Supabase stack. Run `npm.cmd run lint` and `npm.cmd run build` from `web` to check the app. Optional Supabase analytics is disabled locally. Stop Next.js with Ctrl+C and stop the database stack with `npx.cmd supabase stop` from the same folder.
-
-## How Phase 1 will work
-
-Staff look up or register a customer, associate the checkout with a POS receipt, and record points earned or redeemed. Each staff member gets an individual account with access to assigned outlets. Owners can change future earn rates, see loyalty activity, and reverse a mistaken entry with a recorded reason. Customers can use an optional browser portal to see their own balance and history.
-
-The proposed stack is Next.js, TypeScript, Tailwind CSS, and Supabase Auth and PostgreSQL. One application and one database will support multiple cafés. The database will enforce access by café and outlet, and it will commit each balance change together with its transaction record.
-
-## Next milestone
-
-The next planned milestone is the POS-side checkout and loyalty transaction flow. Confirm the amount eligible for points, receipt identifiers, and reversals before implementing the checkout rules. The expanded dashboard and campaign work is on hold. Its [schema draft](docs/paused-cafe-management-schema.sql) is outside the migrations folder and would need to be reconciled with the café foundation before use.
+- [Loyalty rules](docs/loyalty-rules.md)
+- [Founder rehearsal](docs/founder-acceptance-tests.md)
+- [Permission boundaries](docs/permissions.md)
+- [Pilot readiness](docs/pilot-readiness.md)
+- [Privacy operations](docs/privacy-operations.md)
+- [Backup and recovery](docs/backup-and-recovery.md)
+- [Development roadmap](ROADMAP.md)
