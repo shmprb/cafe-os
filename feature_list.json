@@ -1,0 +1,19 @@
+{
+  "features": [
+    {
+      "id": "phase-1-local",
+      "title": "Local loyalty checkout, customer portal and owner operations",
+      "status": "in-progress"
+    },
+    {
+      "id": "engineering-harness",
+      "title": "Engineering gate and executor adapter",
+      "status": "complete"
+    },
+    {
+      "id": "pilot-readiness",
+      "title": "Hosted staging and independent pilot validation",
+      "status": "pending"
+    }
+  ]
+}

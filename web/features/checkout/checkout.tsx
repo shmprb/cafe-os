@@ -5,10 +5,9 @@ import Link from "next/link";
 import { ArrowRight, CircleCheck, Coffee, Gift, MapPin, ReceiptText, Search, Sparkles, UserRound, WalletCards } from "lucide-react";
 import { call, type Claim, type Customer, type Sale, type Workspace } from "@/lib/api";
 import { Balances, Empty, FlowHeader, Notice, PanelTitle, ReceiptFields, RewardCopy, Status } from "@/components/loyalty/ui";
-import { initials, interrupted, message, money, paidPaise, phoneNumber, todayIST } from "@/components/loyalty/format";
+import { initials, message, money, paidPaise, phoneNumber, todayIST } from "@/components/loyalty/format";
 
-type Request = { c: string; o: string; customer: string; version: string; amount: number; req: string; rule: string };
-type Bill = Omit<Request, "version"> & { receipt_no: string; claim?: string; series?: string; business_day?: string };
+import {type CheckoutRequest as Request,type CheckoutBill as Bill,saveApprovalReference,readApprovalReferences,clearApprovalReference,claimScopeMatches,terminalClaimMessage,failureKind,previewPoints,confirmBillForCurrentRules} from "./logic";
 
 function readSavedBill(key: string): Bill | null {
   try {
@@ -58,6 +57,10 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const [date, setDate] = useState(todayIST);
   const [bill, setBill] = useState<Bill | null>(null);
   const [mayEditBill, setMayEditBill] = useState(false);
+  const [denied,setDenied]=useState(false);
+  const [restoring,setRestoring]=useState(true);
+  const [handoff,setHandoff]=useState("");
+  const [reviewRate,setReviewRate]=useState<{rate:number;rule:string}|null>(null);
   const [sale, setSale] = useState<Sale | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -74,6 +77,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const claimWaiting = claim?.status === "requested" ? claim.id : undefined;
   const claimApproved = claim?.status === "approved";
   const activeClaim = claim?.status === "requested" || claimApproved;
+  const liveClaim = activeClaim && !bill && !sale && !denied ? claim?.id : undefined;
   const showReceipt = Boolean(customer && amount !== null && (!redeem || claimApproved) && !bill && !sale);
   const confirmedBalance = (sale && (customer || cafe?.role === "owner") ? sale.balance : null) ?? (customer && claimApproved && claim ? {
     available: customer.available - claim.cost,
@@ -82,30 +86,79 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   } : customer);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setBill(readSavedBill(storageKey)), 0);
-    return () => window.clearTimeout(timer);
-  }, [storageKey]);
+    let stopped=false;
+    let timer:number;
+    async function resume(){
+      if(!cafe)return;
+      const saved=readSavedBill(storageKey);
+      if(saved && saved.c===cafe.id && workspace.outlets.some(o=>o.id===saved.o && o.active)){
+        setBill(saved);
+        setOutlet(saved.o);
+        if(saved.review==="quote"){
+          try{
+            const found=await call<Sale|null>("cafe_result",{c:saved.c,req:saved.req});
+            const fresh=found ? null : (await call<Workspace>("cafe_workspace")).cafe;
+            if(stopped)return;
+            if(found){setSale(found);setBill(null);saveBill(storageKey,null)}
+            else if(fresh?.id===saved.c)setReviewRate(fresh);else {setDenied(true);saveBill(storageKey,null)}
+          }catch(err){if(!stopped){if(failureKind(err)==="access"){setDenied(true);saveBill(storageKey,null)}else setError(message(err))}}
+        }
+        if(!stopped)setRestoring(false);
+        return;
+      }
+      try{
+        const refs=readApprovalReferences(localStorage,workspace.user,cafe.id);
+        for(const ref of refs){
+          if(!workspace.outlets.some(o=>o.active&&o.id===ref.outlet)){clearApprovalReference(localStorage,workspace.user,cafe.id,ref.outlet);continue;}
+          const status=await call<Claim|null>("cafe_checkout_claim",{c:cafe.id,o:ref.outlet,req:ref.claim});
+          if(stopped)return;
+          if(status&&!claimScopeMatches(status,{cafe:cafe.id,outlet:ref.outlet}))continue;
+          const end=status&&terminalClaimMessage(status.status);
+          if(!status||end){
+            clearApprovalReference(localStorage,workspace.user,cafe.id,ref.outlet);
+            if(end)setError(end.text);
+            continue;
+          }
+          setHandoff(status.status==="approved"?
+            "A reward is approved and points are held. Keep the original receipt. Ask the owner to check Recovery and complete or release the reward before starting again.":
+            "Pending approval. Keep the receipt and wait for the customer. Do not start another request.");
+          timer=window.setTimeout(resume,2500);
+          return;
+        }
+        setHandoff("");
+      }catch(err){
+        if(stopped)return;
+        if(failureKind(err)==="access")setDenied(true);
+        else setHandoff("Could not check for an open reward. Keep the original receipt and ask the owner to check Recovery. Refresh to check again.");
+      }
+      if(!stopped)setRestoring(false);
+    }
+    timer=window.setTimeout(resume,0);
+    return ()=>{stopped=true;window.clearTimeout(timer)};
+  },[storageKey,cafe,workspace.outlets,workspace.user]);
 
   useEffect(() => {
-    if (!claimWaiting) return;
+    if (!liveClaim) return;
     let stopped = false;
     let timer: number;
     async function check() {
       try {
-        const status = await call<Claim>("cafe_claim", { claim: claimWaiting, op: "status" });
+        const status = await call<Claim>("cafe_claim", { claim: liveClaim, op: "status" });
         if (stopped) return;
         setPollError(false);
-        setClaim((current) => current?.id === status.id && current.status === "requested" ? status : current);
-        if (status.status !== "requested") return;
-      } catch {
+        if(terminalClaimMessage(status.status))clearApprovalReference(localStorage,workspace.user,status.c,status.o);
+        setClaim((current) => current?.id === status.id && (current.status === "requested" || current.status === "approved") ? status : current);
+        if (status.status !== "requested" && status.status !== "approved") return;
+      } catch (failure) {
         if (stopped) return;
+        if(failureKind(failure)==="access"){setDenied(true);return;}
         setPollError(true);
       }
       timer = window.setTimeout(check, 2200);
     }
     timer = window.setTimeout(check, 1000);
     return () => { stopped = true; window.clearTimeout(timer); };
-  }, [claimWaiting]);
+  }, [liveClaim,workspace.user]);
 
   useEffect(() => {
     if (claimApproved) posField.current?.focus();
@@ -113,6 +166,10 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
 
   if (!cafe) return <div className="loyal-view"><Empty title="Choose a café workspace" description="Open your café workspace before starting loyalty checkout." href="/protected" action="Open workspace" /></div>;
   if (!outletObject) return <div className="loyal-view"><Empty icon={MapPin} title="No checkout outlet" description="An active outlet assignment is needed before you can record a sale." /></div>;
+
+  if(denied)return <Notice>Access changed. Stop here and keep the original receipt. Ask the owner to check Transactions and Recovery before doing anything else.</Notice>;
+  if(handoff)return <section className="loyal-panel loyal-form"><Notice tone="info">{handoff}</Notice>{cafe.role==="owner"&&<Link href="/protected/owner/recovery">Open Recovery</Link>}<button className="loyal-btn-alt" onClick={()=>window.location.reload()}>Check again</button></section>;
+  if(restoring)return <p role="status">Checking for an interrupted checkout…</p>;
 
   function clearLookup() {
     lookupVersion.current += 1;
@@ -153,7 +210,13 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     try {
       await action();
     } catch (failure) {
-      setError(message(failure));
+      if(failureKind(failure)==="access"){
+        saveBill(storageKey,null);
+        setDenied(true);
+        clearLookup();
+        setPhone("");
+        setClaim(null);
+      }else setError(message(failure));
     } finally {
       operation.current = false;
       setBusy("");
@@ -200,6 +263,12 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     const request = claimDraft ?? {
       c: cafe.id, o: outlet, customer: customer.id, version: selected.version, amount, req: crypto.randomUUID(), rule: cafe.rule,
     };
+    try {
+      if(!saveApprovalReference(localStorage,workspace.user,cafe.id,outlet,request.req))throw Error();
+    }catch{
+      setError("Allow local storage so this approval can be recovered if the tab closes.");
+      return;
+    }
     setClaimDraft(request);
     void run("request", async () => {
       try {
@@ -207,7 +276,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
         setClaim(response);
         setClaimDraft(null);
       } catch (failure) {
-        if (!interrupted(failure)) setClaimDraft(null);
+        if (failureKind(failure)==="rejected") {setClaimDraft(null);clearApprovalReference(localStorage,workspace.user,cafe.id,outlet)}
         throw failure;
       }
     });
@@ -217,6 +286,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     if (!claim) return;
     void run("cancel", async () => {
       setClaim(await call<Claim>("cafe_claim", { claim: claim.id, op: "cancel" }));
+      clearApprovalReference(localStorage,workspace.user,claim.c,claim.o);
     });
   }
 
@@ -228,24 +298,42 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     setPollError(false);
   }
 
-  function record(unchanged: Bill) {
+  function record(unchanged: Bill, retry=false) {
     if (operation.current) return;
     setBill(unchanged);
     setMayEditBill(false);
     saveBill(storageKey, unchanged);
     void run("record", async () => {
-      let result;
-      try {
-        result = await call<Sale>("cafe_record_loyalty_sale", unchanged);
-      } catch (failure) {
-        try {
-          result = await call<Sale | null>("cafe_result", { c: unchanged.c, req: unchanged.req });
-          if (!result) setMayEditBill(true);
-        } catch {
-          throw new Error("The receipt status is unknown. Retry this same receipt to check its status safely.");
+      let result:Sale|null=null;
+      const check=()=>call<Sale|null>("cafe_result",{c:unchanged.c,req:unchanged.req});
+      if(retry)result=await check();
+      try{
+        if(!result && unchanged.review!=="quote")result=await call<Sale>("cafe_record_loyalty_sale",unchanged);
+      }catch(failure){
+        const kind=failureKind(failure);
+        if(kind==="access")throw failure;
+        try{result=await check()}catch(checkError){
+          if(failureKind(checkError)==="access")throw checkError;
+          throw Error("The receipt status is unknown. Retry this same receipt to check its status safely.");
         }
-        if (!result) throw failure;
+        if(!result){
+          if(kind!=="quote" || unchanged.claim){
+            if(kind==="rejected")setMayEditBill(true);
+            throw failure;
+          }
+          const review={...unchanged,review:"quote" as const};
+          setBill(review);
+          saveBill(storageKey,review);
+        }
       }
+      if(!result){
+        const fresh=(await call<Workspace>("cafe_workspace")).cafe;
+        if(fresh?.id!==unchanged.c){setDenied(true);return}
+        setReviewRate(fresh);
+        return;
+      }
+      if(unchanged.claim)clearApprovalReference(localStorage,workspace.user,unchanged.c,unchanged.o);
+      setReviewRate(null);
       setSale(result);
       setBill(null);
       saveBill(storageKey, null);
@@ -280,9 +368,14 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
           <div className="loyal-actions"><button className="loyal-btn" onClick={nextSale}>New checkout <ArrowRight size={17} /></button><Link className="loyal-btn-alt" href="/protected/transactions">View transactions</Link></div>
         </section> : bill ? <section className="loyal-panel loyal-form">
           <PanelTitle icon={ReceiptText} title="Resume saving receipt">POS receipt {bill.receipt_no} · {money(bill.amount)} paid subtotal</PanelTitle>
+          {bill.review==="quote" && reviewRate ? <>
+            <Notice tone="info">The rules changed. No sale was saved. Review the new rate of {reviewRate.rate} points per ₹100. This receipt earns {previewPoints(bill.amount,reviewRate.rate)} points.</Notice>
+            <button className="loyal-btn" disabled={Boolean(busy)} onClick={()=>record(confirmBillForCurrentRules(bill,reviewRate.rule,crypto.randomUUID()))}>Confirm and save this receipt</button>
+          </>:<>
           <Notice tone="info">Retry this receipt if the last response was interrupted. The same request ID keeps it from being recorded twice.</Notice>
-          <div className="loyal-actions"><button className="loyal-btn" onClick={() => record(bill)} disabled={Boolean(busy)}>{busy ? "Checking receipt…" : "Retry same receipt"}</button>
+          <div className="loyal-actions"><button className="loyal-btn" onClick={() => record(bill,true)} disabled={Boolean(busy)}>{busy ? "Checking receipt…" : "Retry same receipt"}</button>
           {mayEditBill && (customer ? <button className="loyal-btn-alt" disabled={Boolean(busy)} onClick={() => { setBill(null); setMayEditBill(false); saveBill(storageKey, null); }}>Edit POS details</button> : <button className="loyal-btn-alt" disabled={Boolean(busy)} onClick={nextSale}>Clear unsaved receipt</button>)}</div>
+          </>}
           {mayEditBill && !customer && bill.claim && <Notice tone="info">{cafe.role === "owner" ? <Link href="/protected/owner/recovery" className="underline">Review the approved reward in Recovery before starting another checkout.</Link> : "Ask the owner to review the approved reward in Recovery before starting another checkout."}</Notice>}
         </section> : <>
           <section className="loyal-panel">
@@ -322,8 +415,9 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
               {pollError && claimWaiting && <Notice>Reconnecting to check approval status…</Notice>}
               {claimApproved && <Notice tone="good">Customer approved {claim.item}. Add one free item to the POS, take payment there, and enter the receipt below.</Notice>}
               <div className="loyal-actions">
+                {claim.status==="completed" && <button className="loyal-btn-alt" onClick={nextSale}>Already recorded · New checkout</button>}
                 {claimWaiting && <button className="loyal-btn-alt" onClick={cancelClaim} disabled={Boolean(busy)}>Cancel request</button>}
-                {!activeClaim && <button className="loyal-btn-alt" onClick={continueEarning}>Continue earn-only</button>}
+                {!activeClaim && claim.status!=="completed" && <button className="loyal-btn-alt" onClick={continueEarning}>Continue earn-only</button>}
                 {claimApproved && (cafe.role === "owner" ? <Link href="/protected/owner/recovery" className="loyal-btn-alt">Resolve interrupted checkout</Link> : <p className="loyal-muted">If checkout is interrupted, ask the owner to review the reservation.</p>)}
               </div>
             </div>}
@@ -339,8 +433,8 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
       </div>
       <aside className="loyal-stack" aria-label="Loyalty summary">
         <section className="loyal-panel loyal-summary">
-          <PanelTitle icon={WalletCards} title={sale ? "Points recorded" : "Points preview"}>{cafe.rate} points per ₹100 paid</PanelTitle>
-          <p className="loyal-big">{(sale?.earned ?? estimate).toLocaleString("en-IN")}<span>points earned</span></p>
+          <PanelTitle icon={WalletCards} title={sale ? "Points recorded" : "Points preview"}>{reviewRate?.rate??cafe.rate} points per ₹100 paid</PanelTitle>
+          <p className="loyal-big">{(sale?.earned ?? (bill && reviewRate ? previewPoints(bill.amount,reviewRate.rate) : estimate)).toLocaleString("en-IN")}<span>points earned</span></p>
           <p className="loyal-muted">New points become available tomorrow (IST).</p>
           {confirmedBalance && <Balances balance={confirmedBalance} />}
         </section>

@@ -1,9 +1,12 @@
+import {checkLocal} from "./private.mjs";
+import {Client} from "pg";
 import assert from "node:assert/strict";
 import {localAdmin} from "./local-admin.mjs"
 import {seedLoyalty} from "./loyalty-demo.mjs"
 import { createClient } from "@supabase/supabase-js";
 
-const projectUrl = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321");
+const stack=checkLocal();
+const projectUrl = new URL(stack.api);
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const password = "LocalCafeDemo26!";
 const mode = process.argv[2];
@@ -37,7 +40,19 @@ function checked(result, operation) {
 }
 
 async function seed() {
-  const admin = localAdmin();
+  const admin = localAdmin(stack);
+  const db = new Client({...stack.database,database:"postgres"});
+  await db.connect();
+  try {
+    await db.query("begin");
+    await db.query("select 1 from cafe_private.customer_contacts, public.loyalty_sales, public.loyalty_rule_versions limit 0");
+    for (const cafe of [cornerCup,dailyDrip]) {
+      await db.query("insert into public.organisations(id,name) values($1,$2) on conflict(id) do nothing",[cafe.id,cafe.name]);
+      const result=await db.query("select 1 from public.organisations o join public.loyalty_rule_versions v on v.organisation_id=o.id and v.id=o.rule_id where o.id=$1 and o.name=$2",[cafe.id,cafe.name]);
+      assert.equal(result.rowCount,1,"Demo café or earning rule mismatch.");
+    }
+    await db.query("commit");
+  } finally {await db.end()}
   const demoUsers = new Map();
   for (let page = 1; demoUsers.size < accounts.length; page += 1) {
     const { users } = checked(await admin.auth.admin.listUsers({ page, perPage: 100 }), "List local users");
@@ -70,7 +85,6 @@ async function seed() {
   }
 
   for (const [table, records] of [
-    ["organisations", [cornerCup, dailyDrip]],
     ["outlets", outlets],
     ["organisation_memberships", memberships],
     ["outlet_assignments", assignments],
@@ -78,7 +92,7 @@ async function seed() {
   ]) {
     checked(await admin.from(table).upsert(records, { ignoreDuplicates: true }), "Seed " + table);
   }
-  await seedLoyalty(customers,portal.id,memberships[1].user_id)
+  await seedLoyalty(customers,portal.id,memberships[1].user_id,stack.database)
  console.log("Demo ready with two cafés, three outlets, four logins and shared points.")
 }
 

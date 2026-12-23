@@ -1,0 +1,9 @@
+{
+  "updated": "2026-12-23",
+  "focus": "phase-1-local",
+  "nextSteps": [
+    "Repeat the founder rehearsal and recovery drill in docs/local-audit-repairs.md before a release decision.",
+    "Use docs/pilot-readiness.md for hosted staging, email delivery and privacy sign-off.",
+    "Rehearse the café workflow with its actual POS before a live pilot."
+  ]
+}

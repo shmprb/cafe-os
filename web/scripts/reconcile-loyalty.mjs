@@ -1,12 +1,10 @@
+import {checkLocal} from "./private.mjs";
 import { Client } from "pg";
 
 // Keep this operator check local. No connection strings or tenant records in output.
 const db = new Client({
-  host: "127.0.0.1",
-  port: 54322,
+  ...checkLocal().database,
   database: "postgres",
-  user: "postgres",
-  password: "postgres",
   connectionTimeoutMillis: 5000,
   options: "-c default_transaction_read_only=on -c statement_timeout=30000",
   ssl: false,

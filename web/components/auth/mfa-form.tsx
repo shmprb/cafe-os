@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { SignOut } from "@/components/layout/sign-out";
 import { CodeField } from "./inputs";
 import { useHydrated } from "./use-hydrated";
+import { authFailureMessage } from "./policy";
 
 type Enrollment = { id: string; qr_code: string; secret: string };
 
@@ -16,6 +17,7 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const factorId = factor ?? enrollment?.id;
+  const recovering = destination === "/auth/update-password";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,7 +45,7 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
       const qr_code = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrMarkup);
       setEnrollment({ id: data.id, secret: data.totp.secret, qr_code });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Verification failed. Please try again.");
+      setError(authFailureMessage(err instanceof Error ? err.message : "Verification failed. Please try again.", "mfa"));
     } finally {
       setBusy(false);
     }
@@ -54,8 +56,9 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
       <header className="auth-heading">
         <span className="auth-icon"><ShieldCheck size={23} aria-hidden="true" /></span>
         <h1>{factor ? "Verify your sign-in" : "Secure your workspace"}</h1>
-        <p>{factor ? "Enter the current code from your authenticator app." : "Owner accounts use an authenticator app for two-step verification."}</p>
+        <p>{factor ? (recovering ? "Enter the current code from your authenticator app to continue resetting your password." : "Enter the current code from your authenticator app.") : "Owner accounts use an authenticator app for two-step verification."}</p>
       </header>
+      {recovering && factor && <p className="subtle">Your email code was verified. Verify your existing authenticator, then choose a new password.</p>}
       {unavailable ? <p className="notice notice-error" role="alert">Could not check your authenticator. Refresh to try again.</p> : (
         <form className="stack" method="post" onSubmit={submit}>
           {enrollment && (
@@ -70,9 +73,10 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
           )}
           {factorId && <CodeField label="Authenticator code" />}
           {error && <p className="notice notice-error" role="alert">{error}</p>}
-          <button className="button" disabled={!hydrated || busy}>{busy ? "Please wait…" : factorId ? "Verify code" : "Set up authenticator"}</button>
+          <button className="button" disabled={!hydrated || busy}>{busy ? "Please wait." : factorId ? "Verify code" : "Set up authenticator"}</button>
         </form>
       )}
+      <p className="subtle">Codes expire after 30 seconds. If a code is invalid or expired, wait for a fresh one. Lost your authenticator device? Ask the café owner or operator to verify your identity and arrange a replacement invitation or authenticator reset. Never share setup keys or codes.</p>
       <SignOut />
     </div>
   );

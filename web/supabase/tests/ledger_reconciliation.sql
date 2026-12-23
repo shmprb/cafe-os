@@ -2,7 +2,7 @@
 -- balances together, including an approved reward whose checkout is still open.
 begin;
 set local search_path = public, extensions;
-select plan(43);
+select plan(46);
 select is(cafe_private.earned(12999,10),12,'fractional rupees are floored once');
 select is(cafe_private.earned(10000,0),0,'an explicit zero rate earns nothing');
 select is(cafe_private.earned(100000000,30),300000,'maximum subtotal and rate are exact');
@@ -67,6 +67,9 @@ select throws_ok(format('select public.cafe_request_reward(%L,%L,%L,%L,9999,gen_
   from fixture join public.organisations g on g.id=org;
 update fixture set claim=(public.cafe_request_reward(org,second_shop,customer,version,10000,gen_random_uuid(),g.rule_id)->>'id')::uuid
 from public.organisations g where g.id=org;
+select is(public.cafe_checkout_claim(org,second_shop,q.request_id)->>'id',claim::text,'creator can resume a pending approval') from fixture join cafe_private.reward_requests q on q.id=claim;
+select is(public.cafe_checkout_claim(org,first_shop,q.request_id),null::jsonb,'an unrelated outlet cannot resume this approval') from fixture join cafe_private.reward_requests q on q.id=claim;
+select ok(not has_function_privilege('anon','public.cafe_checkout_claim(uuid,uuid,uuid)','EXECUTE'),'guests cannot resume a request');
 select is(cafe_private.balance(org,customer)->>'reserved','0','a request alone reserves nothing') from fixture;
 select throws_ok(format('select public.cafe_record_loyalty_sale(%L,%L,%L,%L,%L,10000,%L,%L)',
   org,second_shop,customer,checkout_req,'TEST-2',g.rule_id,claim),'P0001','APPROVAL_REQUIRED',

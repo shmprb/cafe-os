@@ -1,3 +1,4 @@
+import {checkLocal} from "../../scripts/private.mjs";
 import {localCode} from "./mail";
 import {test,expect} from "@playwright/test";
 import {createHmac,randomUUID} from "node:crypto";
@@ -22,7 +23,7 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
  expect(new URL(baseURL!).hostname).toBe('127.0.0.1')
  const user="cafe-test-"+randomUUID().slice(0,8)
  const email=user+"@example.test"
- const db=new pg.Client({host:'127.0.0.1',port:54322,user:'postgres',password:'postgres',database:'postgres'})
+ const db=new pg.Client({...checkLocal().database,database:"postgres"})
  await db.connect()
  const {rows:[record]}=await db.query("select public.cafe_issue_owner_invite($1) as code",[email]).finally(()=>db.end())
  const errors:string[]=[]
@@ -31,7 +32,7 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
  await expect(page.locator('form.auth-form')).toHaveAttribute('method',/post/i)
  await page.getByLabel('Email address').fill(email)
  await page.getByLabel('Invitation code').fill(record.code)
- await page.locator("input[name=password]").fill("LocalCafeDemo26!")
+ await page.locator("input[name=password]:visible").fill("LocalCafeDemo26!")
  await page.getByRole('button',{name:'Create account'}).click()
  await expect(page.getByRole('heading',{name:'Check your email'})).toBeVisible()
  await page.getByLabel('6-digit code').fill(await localCode(email,"Confirm"))
@@ -56,5 +57,52 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
  await page.getByRole('button',{name:'Activate loyalty'}).click()
  await expect(page).toHaveURL(/\/protected\/owner$/)
  await expect(page.getByRole('heading',{name:'Overview'})).toBeVisible()
+ const current = "LocalCafeDemo26!";
+ const changed = "Test-"+randomUUID();
+ const login = async (password:string)=>{
+   await page.getByRole("textbox",{name:"Email address"}).fill(email);
+   await page.locator("input[name=password]:visible").fill(password);
+   await page.getByRole("button",{name:"Sign in",exact:true}).click();
+ };
+ const verify = async ()=>{
+   await expect(page.getByLabel("Authenticator code")).toBeVisible();
+   await page.getByLabel("Authenticator code").fill(totp(secret));
+   await page.getByRole("button",{name:"Verify code"}).click();
+ };
+ for(const [index,password] of [changed,current].entries()){
+   if(index===0){
+     await page.goto("/protected/owner/settings");
+     await page.getByRole("link",{name:"Reset password"}).click();
+   }else{
+     await page.context().clearCookies();
+     await page.goto("/auth/login");
+     await page.getByRole("link",{name:"Forgot password?"}).click();
+   }
+   await expect(page).toHaveURL(/\/auth\/forgot-password$/);
+   await expect(page.getByRole("heading",{name:"Reset your password"})).toBeVisible();
+   await expect(page.getByRole("button",{name:"Email me a code"})).toBeEnabled();
+   await page.getByRole("textbox",{name:"Email address"}).fill(email);
+   await page.getByRole("button",{name:"Email me a code"}).click();
+   await expect(page.getByRole("heading",{name:"Check your email"})).toBeVisible();
+   await page.getByLabel("6-digit code").fill(await localCode(email,"Recover"));
+   await page.getByRole("button",{name:"Verify email code"}).click();
+   await expect(page.getByLabel("Authenticator code")).toBeVisible();
+   await expect(page.locator("input[name=password]:visible")).toHaveCount(0);
+   await page.getByLabel("Authenticator code").fill(totp(secret)==="000000"?"111111":"000000");
+   await page.getByRole("button",{name:"Verify code"}).click();
+   await expect(page.getByRole("alert")).toBeVisible();
+   await verify();
+   await page.locator("input[name=password]:visible").fill(password);
+   await page.getByRole("button",{name:"Save password"}).click();
+   await expect(page).toHaveURL(/\/protected\/owner$/);
+   await page.context().clearCookies();
+   const target="/protected/transactions?sale="+randomUUID()+"&claim="+randomUUID();
+   await page.goto(target);
+   await login(index===0?current:changed);
+   await expect(page.getByRole("alert")).toBeVisible();
+   await login(password);
+   await verify();
+   await expect(page).toHaveURL(new URL(target,baseURL).href);
+ }
  expect(errors).toEqual([])
 })

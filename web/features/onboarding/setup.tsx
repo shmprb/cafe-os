@@ -8,27 +8,29 @@ import { SignOut } from "@/components/layout/sign-out";
 import { useHydrated } from "@/components/auth/use-hydrated";
 import { ReceiptMode } from "@/features/owner/receipt-mode";
 import { RewardFields, rewardParams } from "@/features/rewards/reward-fields";
+import { invitationFailureMessage } from "@/components/auth/policy";
 
 const stepNames = ["Café details", "Receipt & points", "First reward", "Go live"];
 
 export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) {
   const hydrated = useHydrated();
+  const inviteKind = kind === "staff" || kind === "owner" ? kind : undefined;
   const [cafe, setCafe] = useState(initial.cafe?.id);
   const [name, setName] = useState("");
   const [outlet, setOutlet] = useState("");
   const [step, setStep] = useState(initial.cafe ? initial.rewards.some((reward) => reward.active) ? 3 : 2 : 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const owner = Boolean(cafe) || kind === "owner";
-  const staff = !cafe && kind === "staff";
+  const owner = Boolean(cafe) || inviteKind === "owner";
+  const staff = !cafe && inviteKind === "staff";
   const choice = !owner && !staff;
 
   function invite(field: FormDataEntryValue | null) {
     const manual = String(field ?? "").trim().toLowerCase();
     const stored = JSON.parse(sessionStorage.getItem("cafe-os:invite") ?? "null") as { code: string; kind: string; email: string } | null;
-    const code = manual || (stored?.kind === kind && stored?.email === initial.email ? stored?.code : "");
+    const code = manual || (stored?.kind === inviteKind && stored?.email === initial.email ? stored?.code : "");
     if (!code || !/^[0-9a-f]{64}$/.test(code)) throw new Error("Paste the 64-character invitation code.");
-    sessionStorage.setItem("cafe-os:invite", JSON.stringify({ code, email: initial.email, kind }));
+    sessionStorage.setItem("cafe-os:invite", JSON.stringify({ code, email: initial.email, kind: inviteKind }));
     return code;
   }
 
@@ -69,7 +71,7 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not complete this step. Please try again.";
       if (message === "MFA_REQUIRED") window.location.replace("/auth/mfa?next=" + encodeURIComponent("/onboarding?kind=owner"));
-      else setError(message);
+      else setError(invitationFailureMessage(message));
     } finally {
       setBusy(false);
     }

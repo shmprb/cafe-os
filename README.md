@@ -6,24 +6,21 @@ The current release is for local rehearsal with fictional records. See [pilot re
 
 ## Start the local demo in Windows
 
-Open Docker Desktop. From the project folder, run the following commands.
+Open Docker Desktop. Use this private demo with fictional data only. It runs the database, sign-in, data service and local email inbox through Docker Compose. It uses a separate data volume from the original Supabase CLI project. It does not move your existing records.
+
+If an older project is running, stop it first or choose unused ports in `web/supabase/config.jsonc` for api, db and local_smtp. Use a unique project_id for a second copy. Preserve any previous `web/.env.local` outside the repository before first setup. The launcher refuses to overwrite settings from another project.
+
+From the project folder run
 
 ```powershell
 Set-Location .\web
 npm.cmd ci
-if (-not (docker network ls --filter 'name=^cafe-os-local$' --format '{{.Name}}')) {
-  docker network create --driver bridge --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 cafe-os-local
-}
-npx.cmd supabase start --network-id cafe-os-local
-npx.cmd supabase migration up
-```
-
-For a fresh checkout, copy `.env.example` to `.env.local`. Set the application URL to the local Supabase Project URL and use its publishable key. Keep the admin key out of the app and version control.
-
-```powershell
+npm.cmd run local:start
 npm.cmd run demo:seed
 npm.cmd run dev -- --hostname 127.0.0.1
 ```
+
+Startup checks the published addresses, applies outstanding database updates and creates the public app settings in `.env.local`. Keep the separate, ignored `.env.<project>-private.local` file private and together with its local volume. Losing it prevents reuse of that volume. The sample loader can be run again after interruption. It preserves existing users and sales. See [private setup checks](docs/pilot-readiness.md#check-the-local-environment) if startup fails.
 
 Open [Café OS](http://127.0.0.1:3000/auth/login). Use the fictional team password `LocalCafeDemo26!`. An owner sets up a two-step authenticator the first time. From the **Customer** tab, enter the customer email and read the six-digit code from the [local mail inbox](http://127.0.0.1:54324).
 
@@ -42,10 +39,13 @@ From the web directory, run `npm.cmd run pilot:invite -- new.owner@example.com` 
 
 ### Run the checks
 
+From the repository root, run `node checks/gate.mjs` with Docker Desktop running. The gate creates and removes its own fictional project for the clean setup and restart checks. It checks lint, security, types, a separate production build, unit and database tests, and locked acceptance cases. From the `web` directory, run the individual checks below for targeted verification.
+
 ```powershell
 npm.cmd run lint
 npm.cmd run typecheck
 npm.cmd run test:unit
+npm.cmd run test:install -- --partial
 npm.cmd run test:db
 npm.cmd run test:tenant-isolation
 npm.cmd run test:restore
@@ -54,10 +54,13 @@ npm.cmd run build
 npm.cmd run test:e2e
 ```
 
-Database and restore tests use disposable fictional databases. Browser tests use Chrome by default. Keep Supabase running while testing. On this Windows installation the CLI reports wildcard listeners even on the loopback-configured bridge. Use a private local environment with fictional records and consult the [listener check](docs/pilot-readiness.md#check-the-local-environment). To stop the stack while keeping the database volume, run `npx.cmd supabase stop` from the web directory. Stop Next.js with Ctrl+C.
+Database and restore checks use disposable databases. Keep the private demo running for individual database and Chrome tests. Browser tests create fictional accounts, customers and sales. Run them only on a test copy. The cashier tests cover an interrupted reply, staff access removal and a changed earning rate in separate test cafés. The owner test covers both password reset routes and a return link. Repeat with `npm.cmd run test:e2e -- --workers=2` for overlapping journeys.
+
+Stop the app with Ctrl+C. From `web`, use `npm.cmd run local:stop` to stop this private project and retain its data. Restart with `npm.cmd run local:start`.
 
 ## Product and operations
 
+- [December audit repairs and remaining checks](docs/local-audit-repairs.md)
 - [Loyalty rules](docs/loyalty-rules.md)
 - [Founder rehearsal](docs/founder-acceptance-tests.md)
 - [Permission boundaries](docs/permissions.md)

@@ -4,15 +4,11 @@ Use fictional records and separate browser profiles for the owner, staff member 
 
 ## Check the local environment
 
-Follow the [project setup](../README.md). Use an isolated development network. Keep local mail, Studio and the database private. In Windows PowerShell, inspect both Docker and the host.
+Follow the [project setup](../README.md). Run `npm.cmd run local:check` from `web` after each start or restart. The private setup uses explicit computer-only addresses for the database, email inbox and app service. The admin dashboard stays off. Windows checks every published Docker address and the corresponding host listeners. The app itself must also start on 127.0.0.1.
 
-```powershell
-docker ps --filter name=_cafe-os --format '{{.Names}} {{.Ports}}'
-Get-NetTCPConnection -State Listen -LocalPort 3000,54321,54322,54323,54324 |
-  Select-Object LocalAddress,LocalPort,OwningProcess
-```
+If an address is missing or exposed to the network, pause setup. A failed first start stops only the new project and keeps its data. For an already running project, use `npm.cmd run local:stop`, check for port conflicts and restart. Do not seed a project until the check succeeds. The old Supabase CLI startup command can expose ports even on a private bridge.
 
-Check every published port, including any additional ports in Docker's output. A running service should use only `127.0.0.1` or `::1`. An absent listener requires a separate startup check. A wildcard such as `0.0.0.0` or `::`, or a LAN address, fails this check. Stop the stack with `npx.cmd supabase stop` from `web` if isolation is uncertain. Keep the local data volume.
+For a clean release rehearsal run the full gate, then `npm.cmd run test:install -- --partial` from `web`. The second check recreates four logins with no cafés, loads the demo twice, checks the exact counts and points, restarts, and verifies role access. Both checks create temporary projects with their own ports and remove only those test volumes.
 
 On 17 December 2026 the Windows development machine showed wildcard listeners on 54321–54324 despite the bridge's loopback setting. A host firewall may affect reachability. Check effective mappings after every restart. For an isolated test environment that controls container creation, specify each host IP explicitly when publishing a port, for example `127.0.0.1:54321:8000` for the API gateway. See [Docker Desktop networking](https://docs.docker.com/desktop/features/networking/) and the [Supabase bridge issue](https://github.com/supabase/supabase/issues/51027).
 

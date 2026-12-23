@@ -1,8 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { authDestination } from "@/components/auth/destinations";
 
 export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const path = request.nextUrl.pathname;
+  const search = request.nextUrl.search;
+  const currentPath = authDestination(path + search, "");
+  const nextHeaders = () => {
+    const headers = new Headers(request.headers);
+    headers.set("x-cafe-path", currentPath || "/protected");
+    return headers;
+  };
+  let response = NextResponse.next({ request: { headers: nextHeaders() } });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return response;
@@ -12,20 +21,27 @@ export async function updateSession(request: NextRequest) {
       getAll: () => request.cookies.getAll(),
       setAll(cookies) {
         for (const { name, value } of cookies) request.cookies.set(name, value);
-        response = NextResponse.next({ request });
+        response = NextResponse.next({ request: { headers: nextHeaders() } });
         for (const { name, value, options } of cookies) response.cookies.set(name, value, options);
       },
     },
   });
   const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
 
-  const path = request.nextUrl.pathname;
   const portal = /^\/my(?:\/|$)/.test(path);
   const gated = portal || /^\/(?:protected|onboarding|auth\/mfa)(?:\/|$)/.test(path);
-  if (!data?.claims && gated) {
+  if (!claims && gated) {
     const login = new URL("/auth/login", request.url);
     if (portal) login.searchParams.set("area", "customer");
-    if (path !== "/protected" && path !== "/my" && path !== "/auth/mfa") login.searchParams.set("next", path);
+    const fallback = portal ? "/my" : /^\/onboarding(?:\/|$)/.test(path) ? "/onboarding" : "/protected";
+    if (path === "/auth/mfa") {
+      const nested = authDestination(request.nextUrl.searchParams.get("next"), fallback);
+      if (nested !== fallback) login.searchParams.set("next", nested);
+    } else {
+      const destination = authDestination(path + search, fallback);
+      if (destination !== fallback || path !== fallback) login.searchParams.set("next", destination);
+    }
     const redirected = NextResponse.redirect(login);
     for (const cookie of response.cookies.getAll()) redirected.cookies.set(cookie);
     return redirected;

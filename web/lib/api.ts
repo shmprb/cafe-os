@@ -5,12 +5,32 @@ export type Balance={available:number,pending:number,reserved:number}
 export type Customer=Balance & {id:string,name:string,last4:string,linked:boolean,code?:string}
 export type Claim={id:string,c:string,o:string,outlet:string,name:string,customer:string,item:string,cost:number,amount:number,status:'requested'|'approved'|'expired'|'cancelled'|'declined'|'completed'|'released',expires:string,at:string,original:string|null,rule:string}
 export type Sale={id:string,receipt:string,customer:string,name:string,o:string,outlet:string,at:string,earned:number,spent:number,eligible:number,status:'completed'|'corrected'|'reversed',item:string|null,rate:number,actor:string,reason:string|null,previous:string|null,replacement:string|null,reversed_at:string|null,rule:string,reward_version:string|null,balance:Balance | null}
+export type ApiFailure={status?:number,code?:string}
+export function safeErrorCode(value:unknown){return typeof value==='string'&&/^[A-Za-z0-9_]{1,64}$/.test(value)?value:undefined}
+export class ApiError extends Error{
+ readonly status?:number
+ readonly code?:string
+ constructor(message:string,info:ApiFailure={}){
+  super(message)
+  this.name='ApiError'
+  if(typeof info.status==='number'&&Number.isInteger(info.status)&&info.status>=100&&info.status<=599)this.status=info.status
+  this.code=safeErrorCode(info.code)
+ }
+}
 export async function call<T>(op:string,params:Record<string,unknown>={}):Promise<T>{
- let res,reply;
+ let res:Response,reply:unknown
  try{
- res=await fetch('/api/cafe',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,params})})
- reply=await res.json()
- }catch{throw Error('Connection interrupted. Check the saved status before retrying.')}
- if(!res.ok)throw Error(reply.error||'This action is unavailable. Please try again.')
- return reply.data as T
+  res=await fetch('/api/cafe',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,params})})
+ }catch{
+  throw new ApiError('Connection interrupted. Check the saved status before retrying.')
+ }
+ try{
+  reply=await res.json()
+ }catch{
+  if(!res.ok)throw new ApiError('This action is unavailable. Please try again.',{status:res.status})
+  throw new ApiError('Connection interrupted. Check the saved status before retrying.')
+ }
+ const record=typeof reply==='object'&&reply!==null?reply as {error?:unknown,code?:unknown,data?:unknown}:{}
+ if(!res.ok)throw new ApiError(typeof record.error==='string'&&record.error?record.error:'This action is unavailable. Please try again.',{status:res.status,code:typeof record.code==='string'?record.code:undefined})
+ return record.data as T
 }

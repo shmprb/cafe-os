@@ -1,0 +1,4 @@
+2026-12-17 | phase-1-local | Verified fictional local checkout, tenant access, ledger reconciliation and restore.
+2026-12-19 | engineering-harness | Added the Café OS quality gate, locked acceptance cases and executor adapter.
+2026-12-23 | phase-1-local | Repaired private setup, demo loading, password recovery, sign-in links and interrupted sales. Repeat the local release rehearsal before pilot use.
+2026-12-23 | phase-1-local | All nine check stages and eight Chrome journeys passed. The separate rehearsal showed 39 fictional sales and zero discrepancies. See docs/local-audit-repairs.md for the remaining release checks.

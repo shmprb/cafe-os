@@ -1,6 +1,10 @@
 {
   "private": true,
   "scripts": {
+    "test:install": "node scripts/check-install.mjs",
+    "local:start": "node scripts/start-local.mjs",
+    "local:stop": "node scripts/start-local.mjs stop",
+    "local:check": "node scripts/start-local.mjs check",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",

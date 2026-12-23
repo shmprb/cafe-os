@@ -6,28 +6,34 @@ import { useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { CodeField, PasswordField } from "./inputs";
 import { useHydrated } from "./use-hydrated";
+import { authFailureMessage, type AuthErrorContext } from "./policy";
 
 type Mode = "login" | "customer" | "signup" | "recovery";
 
 export function CredentialForm({ mode, destination, initialKind }: { mode: Mode; destination: string; initialKind?: string }) {
   const hydrated = useHydrated();
-  const [phase, setPhase] = useState<"initial" | "code" | "password">("initial");
+  const [phase, setPhase] = useState<"initial" | "code">("initial");
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [kind, setKind] = useState(initialKind === "staff" ? "staff" : "owner");
-  const title = phase === "code" ? "Check your email" : phase === "password" ? "Set a new password" : {
+  const title = phase === "code" ? "Check your email" : {
     login: "Welcome back",
     customer: "Your café rewards",
     signup: "Join Café OS",
     recovery: "Reset your password",
   }[mode];
-  const description = phase === "code" ? "Enter the six-digit code we sent to " + email + "." : phase === "password" ? "Choose a password for your Café OS account." : {
+  const description = phase === "code" ? "Enter the six-digit code we sent to " + email + "." : {
     login: "Sign in to your café workspace.",
     customer: "Sign in with an email code to see your points and rewards.",
     signup: "Use the email address your invitation was issued to.",
-    recovery: "We’ll email you a code to verify your account.",
+    recovery: "Enter your account email. We'll send a code to verify the reset before you choose a new password. Owners also verify with their authenticator.",
   }[mode];
+  const codeGuidance = mode === "recovery"
+    ? "Codes expire and can be used once. If the code is invalid or has expired, request a fresh one. Lost your authenticator? Ask the café owner or operator to verify your identity and arrange a replacement. Never share codes or setup keys."
+    : mode === "signup"
+      ? "Codes and invitations expire. If your invitation has expired, ask the café owner or operator who issued it for a replacement invitation."
+      : "Codes expire and can only be used once. If the code is invalid or has expired, check the email address and request a fresh code.";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,21 +46,17 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
     setPending(true);
     setError("");
     try {
-      if (phase === "password") {
-        const { error } = await auth.updateUser({ password });
-        if (error) throw error;
-        window.location.replace("/protected");
-        return;
-      }
-
       if (phase === "code") {
         const token = String(form.get("code") ?? "").trim();
         const { error } = await auth.verifyOtp({
           email: address, token, type: mode === "recovery" ? "recovery" : "email",
         });
         if (error) throw error;
-        if (mode === "recovery") setPhase("password");
-        else window.location.replace(mode === "signup" ? joinPath : destination);
+        if (mode === "recovery") {
+          window.location.replace("/auth/update-password");
+          return;
+        }
+        window.location.replace(mode === "signup" ? joinPath : destination);
         return;
       }
 
@@ -86,7 +88,13 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
       setEmail(address);
       setPhase("code");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      const raw = err instanceof Error ? err.message : "Something went wrong. Please try again.";
+      if (phase === "code") {
+        const context: AuthErrorContext = mode === "recovery" ? "recovery" : mode === "signup" ? "invite" : "code";
+        setError(authFailureMessage(raw, context));
+      } else {
+        setError(raw);
+      }
     } finally {
       setPending(false);
     }
@@ -134,10 +142,10 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
           </>
         )}
         {phase === "code" && <CodeField />}
-        {phase === "password" && <PasswordField label="New password" newPassword />}
+        {phase === "code" && <p className="subtle">{codeGuidance}</p>}
         {error && <p className="notice notice-error" role="alert">{error}</p>}
         <button className="button" disabled={!hydrated || pending}>
-          {pending ? "Please wait…" : phase === "code" ? "Verify email code" : phase === "password" ? "Save password" : mode === "login" ? "Sign in" : mode === "signup" ? "Create account" : "Email me a code"}
+          {pending ? "Please wait." : phase === "code" ? "Verify email code" : mode === "login" ? "Sign in" : mode === "signup" ? "Create account" : "Email me a code"}
           <ArrowRight size={17} aria-hidden="true" />
         </button>
         {phase === "code" && (

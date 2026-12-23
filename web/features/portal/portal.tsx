@@ -118,7 +118,7 @@ export function Portal({ view, cafe, workspace }: { view: PortalView; cafe?: Caf
         {cafe && view !== "link" && <label className="loyal-field">Café<select className="loyal-input" value={cafe.id} onChange={(event) => router.replace(path(view, event.target.value))}>{workspace.links.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       </FlowHeader>
       {view === "link" ? <section className="loyal-panel loyal-stack">
-        <PanelTitle icon={KeyRound} title="Invitation code">Signed in as {workspace.email}. Use the email you gave the café. Codes expire after 15 minutes.</PanelTitle>
+        <PanelTitle icon={KeyRound} title="Invitation code">Signed in as {workspace.email}. Use the email you gave the café. Codes expire after 15 minutes. If your code fails, check the email address and ask café staff for a fresh code.</PanelTitle>
         {feedback && <Notice>{feedback}</Notice>}
         <form method="post" className="loyal-form" onSubmit={linkCustomer}>
           <label className="loyal-field">One-time invitation code<input name="code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} className="loyal-input" value={code} onChange={(event) => setCode(event.target.value)} required maxLength={64} disabled={Boolean(busy)} /></label>

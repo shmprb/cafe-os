@@ -13,7 +13,7 @@ const operations:Record<string,z.ZodRawShape>={
  request_reward:{c,o,customer,amount,req,rule,version:id,original:id.nullish()},
  claim:{claim,op:z.enum(['status','approve','decline','cancel','release']),reason:reason.nullish()},
  portal:{c},recovery:{c},record_loyalty_sale:{c,o,customer,req,amount,rule,receipt_no:text.max(64),claim:claim.nullish(),series:text.max(20).nullish(),business_day:day.nullish()},
- result:{c,req},correct:{c,sale,reason,req,customer,claim:claim.nullish()},reverse_loyalty_sale:{c,sale,reason,req},
+ checkout_claim:{c,o,req},result:{c,req},correct:{c,sale,reason,req,customer,claim:claim.nullish()},reverse_loyalty_sale:{c,sale,reason,req},
  overview:{c,o:o.nullable(),day},history:{c,o:o.nullish(),start_day:day.nullish(),end_day:day.nullish(),search,filter_status:text.nullish(),customer:customer.nullish(),sale:sale.nullish(),page_no},
  my_history:{c,page_no},directory:{c,search,page_no},audit:{c,page_no},privacy:{c,op:z.enum(['access','erasure','correction','withdraw'])},cases:{c},
  close_case:{c,case_id:id,reason,corrected_name:text.nullish()},export:{c,customer}

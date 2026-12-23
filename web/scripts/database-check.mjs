@@ -1,9 +1,10 @@
+import {checkLocal} from "./private.mjs";
 import {testTransactions} from '../tests/integration/transactions.mjs'
 import {Client} from "pg"
 import {readFileSync,readdirSync,existsSync} from "node:fs"
 import {randomUUID} from "node:crypto"
 const name="cafe_test_"+randomUUID().replaceAll("-","")
-const local={host:"127.0.0.1",port:54322,user:"postgres",password:"postgres"}
+const local=checkLocal().database
 const admin=new Client({...local,database:"postgres"})
 const db=new Client({...local,database:name})
 await admin.connect()

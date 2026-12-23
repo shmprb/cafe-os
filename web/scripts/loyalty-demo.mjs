@@ -1,13 +1,13 @@
 import {Client} from 'pg'
-export async function seedLoyalty(customers,user,staff){
- const db=new Client({host:'127.0.0.1',port:54322,database:'postgres',user:'postgres',password:'postgres'})
+export async function seedLoyalty(customers,user,staff,local,fixture){
+ const db=new Client({...local,database:"postgres"})
  await db.connect()
  try{
  await db.query("begin")
  for(const [i,x] of customers.entries()){
  const ids=[x.organisation_id,x.id]
  await db.query("insert into public.loyalty_accounts values($1,$2) on conflict do nothing",ids)
- await db.query("insert into cafe_private.customer_contacts values($1,$2,$3) on conflict do nothing",[...ids,['+919820011111','+919820022222','+919820011111'][i]])
+ await db.query("insert into cafe_private.customer_contacts values($1,$2,$3) on conflict do nothing",[...ids,fixture?.phone ?? ['+919820011111','+919820022222','+919820011111'][i]])
  if(i===0)await db.query("insert into cafe_private.customer_portal_links(organisation_id,customer_id,user_id) values($1,$2,$3) on conflict do nothing",[...ids,user])
  if(i!==1){
  const result=await db.query("select id from public.loyalty_rewards where organisation_id=$1",[ids[0]])
@@ -22,7 +22,7 @@ export async function seedLoyalty(customers,user,staff){
  }
  }
  const a=customers[0]
- const {rows}=await db.query("insert into public.loyalty_receipts(organisation_id,outlet_id,number) values($1,$2,'CC-DEMO-001') on conflict do nothing returning id",[a.organisation_id,a.registration_outlet_id])
+ const {rows}=await db.query("insert into public.loyalty_receipts(organisation_id,outlet_id,number) values($1,$2,$3) on conflict do nothing returning id",[a.organisation_id,a.registration_outlet_id,fixture?.receipt ?? 'CC-DEMO-001'])
  if(rows.length){
  await db.query("select set_config('request.jwt.claim.sub',$1,true)",[staff])
  const {rows:[{id}]}=await db.query("select (cafe_private.write_sale(id,$2,$3,gen_random_uuid(),$4,1200000,rule_id,null)).id from public.organisations where id=$1",[a.organisation_id,a.registration_outlet_id,a.id,rows[0].id])

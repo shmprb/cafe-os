@@ -1,0 +1,31 @@
+{
+  "loop_dir": ".executor_loop",
+  "fast_checks": ["node checks/gate.mjs --fast", "node checks/gate.mjs --unit"],
+  "targeted_test_cmd": "node checks/gate.mjs --unit {test_files}",
+  "full_gate_cmd": "node checks/gate.mjs",
+  "diff_excludes": [
+    ".executor_loop/**",
+    "web/.checks/**",
+    "web/.next/**",
+    "web/test-results/**",
+    "web/playwright-report/**"
+  ],
+  "default_forbidden_paths": [
+    ".git/**",
+    ".env*",
+    "**/.env*",
+    "**/*.pem",
+    "**/*.key",
+    "web/.checks/**",
+    "web/.next/**",
+    "web/node_modules/**",
+    "web/supabase/.temp/**",
+    "web/supabase/.branches/**"
+  ],
+  "project_invariants": [
+    "PostgreSQL must enforce cafe and outlet isolation, roles and owner MFA with row-level policies and least-privilege RPC grants.",
+    "Send app writes through the validated cafe operations route and use request-scoped user sessions. Limit browser Supabase to auth and keep privileged credentials in local tools outside the runtime.",
+    "Keep money in integer paise and points in whole units. Preserve idempotency, receipt uniqueness, rule versions and atomic ledger and audit writes.",
+    "Use forward migrations and fictional fixtures. Keep private data and environment values out of source and execution plans."
+  ]
+}

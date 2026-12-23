@@ -21,6 +21,9 @@ export function SignOut({ className = "button-secondary", customer = false }: { 
       for (const key of Object.keys(sessionStorage)) {
         if (key.startsWith("cafe-os:")) sessionStorage.removeItem(key);
       }
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith("cafe-os:")) localStorage.removeItem(key);
+      }
     } finally {
       window.location.replace(customer ? "/auth/login?area=customer" : "/auth/login");
     }
@@ -30,7 +33,7 @@ export function SignOut({ className = "button-secondary", customer = false }: { 
     <>
       <button type="button" className={className} onClick={signOut} disabled={pending}>
         <LogOut size={17} aria-hidden="true" />
-        {pending ? "Signing out…" : "Sign out"}
+        {pending ? "Signing out." : "Sign out"}
       </button>
       {error && <p className="notice notice-error" role="alert">Could not sign out. Please try again.</p>}
     </>
