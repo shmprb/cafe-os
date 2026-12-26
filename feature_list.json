@@ -1,8 +1,13 @@
 {
   "features": [
     {
+      "id": "marketing",
+      "title": "Member cards, feedback, online reviews, smart QR codes, referral reversal reviews, scheduled offers and delivery costs",
+      "status": "in-progress"
+    },
+    {
       "id": "phase-1-local",
-      "title": "Local loyalty checkout, customer portal and owner operations",
+      "title": "Local loyalty and table ordering, customer portal and owner operations",
       "status": "in-progress"
     },
     {
@@ -14,6 +19,11 @@
       "id": "pilot-readiness",
       "title": "Hosted staging and independent pilot validation",
       "status": "pending"
+    },
+    {
+      "id": "commercial-pilot",
+      "title": "Motherboard website, password or email sign-in, guided sign-up, business review and simulated subscriptions",
+      "status": "in-progress"
     }
   ]
 }

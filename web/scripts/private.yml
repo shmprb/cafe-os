@@ -44,9 +44,9 @@ services:
       GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://gateway:8000/templates/confirmation
       GOTRUE_MAILER_TEMPLATES_RECOVERY: http://gateway:8000/templates/recovery
       GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://gateway:8000/templates/code
-      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirm your Café OS email
-      GOTRUE_MAILER_SUBJECTS_RECOVERY: Recover your Café OS account
-      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Your Café OS sign-in code
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirm your Motherboard email
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: Recover your Motherboard account
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Your Motherboard sign-in code
   rest:
     image: public.ecr.aws/supabase/postgrest:v16.7
     depends_on:

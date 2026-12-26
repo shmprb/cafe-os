@@ -25,3 +25,24 @@ The original local services were stopped and their data was retained. The privat
 ## What remains
 
 Repeat the full founder rehearsal before a release decision. The tests use local email, generated authenticator codes, a controlled request expiry and simulated loss of a server reply. A physical phone, live email delivery, a café's billing system, a complete recovery rehearsal including later privacy changes, and independent review remain outside this result. The December 19 score belongs to the earlier build.
+
+## Follow-up fixes after the post-fix audit
+
+- When an owner changes the earning rate, waiting reward requests are now cancelled and recorded in audit history. The customer sees a clear restart message, the cashier is released from waiting, and checkout refreshes the current rate and rewards after a rules-changed response instead of looping on an old request. Approved rewards keep their original rule.
+- A signed-out staff onboarding link now carries the Café staff choice into sign-up instead of defaulting to Café owner.
+- Verified by `web/supabase/tests/checkout_rate_recovery.sql`, `web/tests/e2e/reward-rate-recovery.spec.ts` and `web/tests/e2e/staff-onboarding.spec.ts`: full gate 9/9 stages and 10/10 production Chrome journeys with two workers passed.
+
+## Marketing audit repairs, 25 December 2026
+
+- Owners can open the review warning in Marketing to match used vouchers with a reversed purchase. The list comes from the redemption and reversal records, including earlier reversals. Used vouchers stay used, unused vouchers are cancelled, and a later purchase cannot issue a second pair after a redemption. The reversed purchase leaves the qualifying count.
+- The report importer now skips exact repeats and rejects an entire file if a receipt is unknown, ambiguous or disagrees on final status or cost. The error identifies the row without displaying customer data. The regression test verifies that a conflicting ₹9.99 report leaves ₹2.50 intact and rolls back the preceding row.
+- The loyalty card now darkens the background enough for white text, including the decorative rings. The production Chrome test covers a pure white card, redemption, reversal and the review notice. See the [parallel Chrome instructions](../README.md#run-the-checks).
+- The standard restore test now takes its snapshot before privacy and access changes. It restores member dates, consent, a rating, a voucher, pending messages and a reported cost, then replays withdrawal and staff revocation. See the [recovery checklist](backup-and-recovery.md).
+
+### Local recovery evidence
+
+On 25 December a separate production Chrome rehearsal restored a backup containing three fictional members, three ratings, one referral, three portal vouchers including one used voucher, and six queued messages. The restored counts matched the snapshot. After replaying a withdrawal, a completed erasure, a staff revocation and a single-channel opt-out, one member, one rating and one queued WhatsApp message remained. Older member and staff sessions could no longer access the removed records. The remaining member retained WhatsApp, the anniversary and a portal offer. The source and restored counts agreed.
+
+This verifies the local rehearsal with fictional records. Printed QR codes still need a physical phone check on the intended network. No external delivery or real billing was tested.
+
+The final local run passed all nine stages, including 21 application tests, five test-harness checks, 202 database assertions and eight acceptance cases. All 20 production Chrome journeys passed with two workers. The partial installation rehearsal passed. After the browser checks, the ledger agreed across 24 fictional sales with zero discrepancies.

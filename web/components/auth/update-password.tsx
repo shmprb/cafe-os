@@ -27,7 +27,7 @@ export function UpdatePassword() {
 
   return (
     <form className="stack" method="post" onSubmit={submit}>
-      <header className="auth-heading"><h1>Set a new password</h1><p>Choose a password for your Café OS account.</p></header>
+      <header className="auth-heading"><h1>Set a new password</h1><p>Choose a password for your Motherboard account.</p></header>
       <PasswordField label="New password" newPassword />
       {error && <p className="notice notice-error" role="alert">{error}</p>}
       <button className="button" disabled={!hydrated || pending}>{pending ? "Saving…" : "Save password"}</button>

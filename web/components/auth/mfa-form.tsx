@@ -39,7 +39,7 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
         const { error } = await mfa.unenroll({ factorId });
         if (error) throw error;
       }
-      const { data, error } = await mfa.enroll({ factorType: "totp", issuer: "Café OS" });
+      const { data, error } = await mfa.enroll({ factorType: "totp", issuer: "Motherboard" });
       if (error) throw error;
       const qrMarkup = data.totp.qr_code.slice(data.totp.qr_code.indexOf(",") + 1).trim();
       const qr_code = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrMarkup);

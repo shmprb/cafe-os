@@ -25,10 +25,20 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
   const staff = !cafe && inviteKind === "staff";
   const choice = !owner && !staff;
 
+  function savedInvitation() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("cafe-os:invite") ?? "null");
+      if (saved?.kind === inviteKind && saved?.email === initial.email &&
+          typeof saved?.code === "string" && /^[0-9a-f]{64}$/.test(saved.code)) return saved.code as string;
+    } catch {
+      // A fresh code can be entered when the saved invitation is unavailable.
+    }
+    return "";
+  }
+
   function invite(field: FormDataEntryValue | null) {
     const manual = String(field ?? "").trim().toLowerCase();
-    const stored = JSON.parse(sessionStorage.getItem("cafe-os:invite") ?? "null") as { code: string; kind: string; email: string } | null;
-    const code = manual || (stored?.kind === inviteKind && stored?.email === initial.email ? stored?.code : "");
+    const code = manual || savedInvitation();
     if (!code || !/^[0-9a-f]{64}$/.test(code)) throw new Error("Paste the 64-character invitation code.");
     sessionStorage.setItem("cafe-os:invite", JSON.stringify({ code, email: initial.email, kind: inviteKind }));
     return code;
@@ -90,7 +100,7 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
   if (choice) {
     return (
       <section className="stack">
-        <header className="page-head"><div><h1 className="page-title">Welcome to Café OS</h1><p className="page-subtitle">Choose where you’d like to go.</p></div></header>
+        <header className="page-head"><div><h1 className="page-title">Welcome to Motherboard</h1><p className="page-subtitle">Choose where you’d like to go.</p></div></header>
         <div className="setup-choices">
           <Link className="panel setup-choice" href="/onboarding?kind=owner"><Store /><h2>Set up a café</h2><p>Open a workspace with your owner invitation.</p><ArrowRight size={18} /></Link>
           <Link className="panel setup-choice" href="/onboarding?kind=staff"><Users /><h2>Join your team</h2><p>Use your staff invitation to access checkout.</p><ArrowRight size={18} /></Link>
@@ -100,6 +110,9 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
     );
   }
 
+  const invitationField = (
+    <label className="field">Invitation code<input className="control" name="invite" autoComplete="off" spellCheck={false} /></label>
+  );
   const titles = ["Tell us about your café", "Set up your loyalty rules", "Create your first reward", "Your workspace is ready"];
   const descriptions = [
     "Start with your café and one outlet. You can add more outlets later.",
@@ -132,9 +145,12 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
           </div>
         ) : (
           <form className="stack" method="post" onSubmit={submit}>
-            {(staff || step === 0) && (
-              <label className="field">Invitation code<input className="control" name="invite" autoComplete="off" spellCheck={false} /><small>If you entered your code during sign-up, you can continue with the saved code.</small></label>
-            )}
+            {(staff || step === 0) && (hydrated && savedInvitation() ? (
+              <details>
+                <summary className="text-link cursor-pointer">Use a different invitation code</summary>
+                {invitationField}
+              </details>
+            ) : invitationField)}
             {owner && step === 0 && (
               <div className="form-grid">
                 <label className="field">Café name<input className="control" name="cafe_name" defaultValue={name} minLength={2} maxLength={100} required /></label>

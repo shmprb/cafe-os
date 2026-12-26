@@ -1,5 +1,5 @@
 const allowed = /^\/(?:protected|onboarding|my)(?:\/|$)/;
-const authPages = new Set(["/auth/update-password", "/auth/mfa"]);
+const authPages = new Set(["/founder", "/auth/update-password", "/auth/mfa"]);
 
 function cleanDestination(value: unknown, depth: number): string | null {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\"))
@@ -16,11 +16,19 @@ function cleanDestination(value: unknown, depth: number): string | null {
       url.pathname === "/protected/transactions"
         ? ["sale", "claim", "customer"]
         : url.pathname.startsWith("/my")
-          ? ["c"]
+          ? url.pathname === "/my/order"
+            ? ["c", "t"]
+            : url.pathname === "/my" || url.pathname === "/my/link" ? ["c","invite","focus"] : ["c"]
           : [];
     for (const key of keys) {
       const id = url.searchParams.get(key);
-      if (id && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) params.set(key, id);
+      if (!id) continue;
+      if (key === "focus") {
+        if (["feedback","review","join"].includes(id)) params.set(key,id);
+        continue;
+      }
+      if (key === "t" ? /^[0-9a-f]{32}$/.test(id) : /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))
+        params.set(key, id);
     }
     if (url.pathname === "/my/rewards" && url.searchParams.get("tab") === "available")
       params.set("tab", "available");
@@ -45,4 +53,15 @@ function cleanDestination(value: unknown, depth: number): string | null {
 
 export function authDestination(value: unknown, fallback: string) {
   return cleanDestination(value, 0) ?? fallback;
+}
+
+export function signUpDestination(destination: string) {
+  try {
+    const url = new URL(destination, "https://cafe.invalid");
+    if (url.origin === "https://cafe.invalid" && url.pathname === "/onboarding" && url.searchParams.get("kind") === "staff")
+      return "/auth/sign-up?kind=staff";
+  } catch {
+    // Fall through to the ordinary sign-up page.
+  }
+  return "/auth/sign-up";
 }

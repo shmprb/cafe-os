@@ -26,10 +26,8 @@ try {
  if(/not ok|Looks like/i.test(report)) throw Error("Failed "+f)
  }
  }
-await testTransactions(db,{...local,database:name})
- if(process.argv.includes("--restore")){
-  const {rehearseRestore}=await import('../tests/integration/restore.mjs')
-  await rehearseRestore(db,admin,local,name)
- }
+ const restore=process.argv.includes("--restore") ? await import('../tests/integration/restore.mjs') : null
+ const snapshot=await testTransactions(db,{...local,database:name},restore?.captureSnapshot)
+ if(restore) await restore.rehearseRestore(db,admin,local,name,snapshot)
 } catch(e){console.error(e.message,e.position,e.where,e.detail);process.exitCode=1}
 finally{await db.end();await admin.query("drop database "+name);await admin.end()}

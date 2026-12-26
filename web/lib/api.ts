@@ -1,4 +1,10 @@
 export type Reward={id:string,version:string,item:string,size:string,cost:number,minimum:number,active:boolean}
+export type MenuItem={id:string,name:string,description:string,category:string,price:number,active:boolean}
+export type DiningTable={id:string,outlet_id:string,outlet:string,label:string,active:boolean,token:string}
+export type OrderLine={name:string,price:number,quantity:number,line_total:number}
+export type CafeOrder={id:string,number:string,channel:'qr'|'staff',status:'received'|'preparing'|'ready'|'served'|'cancelled',payment:'unpaid'|'paid',total:number,note:string,at:string,outlet:string,outlet_id:string,table:string|null,table_id:string|null,customer:string,customer_id:string,earned:number,reason:string|null,items:OrderLine[]}
+export type OrderContext={cafe:{id:string,name:string},outlet:{id:string,name:string},tables:{id:string,label:string}[],menu:MenuItem[]}
+export type TableOrder={cafe:{id:string,name:string},outlet:{id:string,name:string},table:{id:string,label:string},customer:{id:string,name:string},menu:MenuItem[],orders:CafeOrder[]}
 export type Outlet={id:string,name:string,numbering:'daily'|'unique',active:boolean}
 export type Workspace={user:string,email:string,aal:string,cafe:null|{id:string,name:string,role:'owner'|'staff',ready:boolean,rate:number,rule:string},outlets:Outlet[],rewards:Reward[],links:{id:string,name:string}[]}
 export type Balance={available:number,pending:number,reserved:number}

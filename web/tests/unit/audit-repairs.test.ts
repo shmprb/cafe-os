@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ApiError, call } from "../../lib/api";
-import { authDestination } from "../../components/auth/destinations";
+import { authDestination, signUpDestination } from "../../components/auth/destinations";
 import { authFailureMessage, invitationFailureMessage, recoveryNeedsMfa } from "../../components/auth/policy";
 import {
   APPROVAL_PREFIX,
@@ -57,7 +57,9 @@ test("return destinations preserve safe sale, claim, cafe and kind values", () =
   const fallback = "/protected";
   const sale = uuid("a");
   const claimId = uuid("b");
+  const tableToken = "a".repeat(32);
   const cases: [string, string][] = [
+    [`/my/order?t=${tableToken}`, `/my/order?t=${tableToken}`],
     [`/protected/transactions?sale=${sale}`, `/protected/transactions?sale=${sale}`],
     [`/protected/transactions?sale=${sale}&claim=${claimId}`, `/protected/transactions?sale=${sale}&claim=${claimId}`],
     [`/onboarding?kind=staff`, "/onboarding?kind=staff"],
@@ -67,6 +69,11 @@ test("return destinations preserve safe sale, claim, cafe and kind values", () =
     [`/auth/mfa?next=${encodeURIComponent(`/protected/transactions?sale=${sale}`)}`, `/auth/mfa?next=${encodeURIComponent(`/protected/transactions?sale=${sale}`)}`],
   ];
   for (const [input, expected] of cases) assert.equal(authDestination(input, fallback), expected);
+  assert.equal(authDestination("/my/order?t=bad", "/my"), "/my/order");
+  assert.equal(signUpDestination("/onboarding?kind=staff"), "/auth/sign-up?kind=staff");
+  assert.equal(signUpDestination("/onboarding?kind=owner"), "/auth/sign-up");
+  assert.equal(signUpDestination("/protected/owner"), "/auth/sign-up");
+  assert.equal(signUpDestination("https://example.test/onboarding?kind=staff"), "/auth/sign-up");
 });
 
 test("return destinations reject open redirects and sanitise nested next values", () => {

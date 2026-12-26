@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Coffee, Gift, House, KeyRound, ReceiptText, ShieldCheck, UserRound, WalletCards } from "lucide-react";
 import { SignOut } from "@/components/layout/sign-out";
-import { call, type Claim, type Customer, type Reward, type Sale, type Workspace } from "@/lib/api";
+import { ApiError, call, type Claim, type Customer, type Reward, type Sale, type Workspace } from "@/lib/api";
 import { Balances, Empty, FlowHeader, Notice, PanelTitle, RewardCopy, Status } from "@/components/loyalty/ui";
 import { dateTime, message, money } from "@/components/loyalty/format";
 import { Pager, SalesTable } from "@/components/loyalty/sales";
+import { Club } from "@/features/marketing/club";
 
 export type PortalView = "home" | "rewards" | "history" | "account" | "link";
 type Cafe = { id: string; name: string };
@@ -26,7 +27,7 @@ function path(view: PortalView, cafe?: string) {
   return cafe ? `${base}?c=${encodeURIComponent(cafe)}` : base;
 }
 
-export function Portal({ view, cafe, workspace }: { view: PortalView; cafe?: Cafe; workspace: Workspace }) {
+export function Portal({ view, cafe, workspace, source }: { view: PortalView; cafe?: Cafe; workspace: Workspace; source:{c?:string;invite?:string;focus?:string} }) {
   const router = useRouter();
   const [data, setData] = useState<PortalData | null>(null);
   const [error, setError] = useState("");
@@ -36,6 +37,8 @@ export function Portal({ view, cafe, workspace }: { view: PortalView; cafe?: Caf
   const [withdrawn, setWithdrawn] = useState(false);
   const actionLock = useRef(false);
   const version = useRef(0);
+  const pendingClaims = useRef(new Set<string>());
+  const pendingCafe = useRef<string | undefined>(undefined);
   const cafeId = cafe?.id;
 
   useEffect(() => {
@@ -47,8 +50,16 @@ export function Portal({ view, cafe, workspace }: { view: PortalView; cafe?: Caf
       try {
         const portal = await call<PortalData>("cafe_portal", { c: cafeId });
         if (!stopped && request === version.current && !actionLock.current) {
+          if (pendingCafe.current !== cafeId) {
+            pendingClaims.current = new Set();
+            pendingCafe.current = cafeId;
+          }
+          const nextPending = new Set(portal.claims.filter((claim) => claim.status === "requested").map((claim) => claim.id));
+          const vanished = [...pendingClaims.current].some((id) => !nextPending.has(id));
+          pendingClaims.current = nextPending;
           setData(portal);
           setError("");
+          if (vanished) setFeedback("A pending reward request is no longer active. Ask café staff if you still want the reward.");
         }
       } catch (failure) {
         if (!stopped && request === version.current && !actionLock.current) {
@@ -87,23 +98,44 @@ export function Portal({ view, cafe, workspace }: { view: PortalView; cafe?: Caf
     }
     void run("link", async () => {
       const id = await call<string>("cafe_link_customer", { code: normalized });
-      router.replace(path("home", id));
+      const carry=new URLSearchParams();
+      if(id===source.c && source.invite) carry.set("invite",source.invite);
+      if(id===source.c && source.focus) carry.set("focus",source.focus);
+      router.replace(path("home", id)+(carry.size?"&"+carry:""));
       router.refresh();
     });
   }
 
   function decide(claim: Claim, op: "approve" | "decline") {
     void run(claim.id, async () => {
-      const response = await call<Claim>("cafe_claim", { claim: claim.id, op });
+      let response: Claim;
+      try {
+        response = await call<Claim>("cafe_claim", { claim: claim.id, op });
+      } catch (failure) {
+        if (op === "approve" && failure instanceof ApiError && failure.code === "QUOTE_CHANGED") {
+          pendingClaims.current.delete(claim.id);
+          setData((current) => current ? { ...current, claims: current.claims.filter((record) => record.id !== claim.id) } : current);
+          setFeedback("This reward request is no longer valid because the café's rules changed. Ask café staff to start a new request.");
+          return;
+        }
+        throw failure;
+      }
+      if (response.status !== "requested") pendingClaims.current.delete(claim.id);
       setData((current) => current ? { ...current, claims: current.claims.map((record) => record.id === response.id ? response : record) } : current);
       const expected = op === "approve" ? "approved" : "declined";
-      setFeedback(response.status === expected ? (op === "approve" ? "Reward approved. Let the café know at the counter." : "Reward declined.") : `This request is ${response.status}.`);
+      setFeedback(response.status === expected
+        ? (op === "approve" ? "Reward approved. Let the café know at the counter." : "Reward declined.")
+        : response.status === "cancelled"
+          ? "This reward request is no longer valid because the café's rules changed. Ask café staff to start a new request."
+          : response.status === "expired"
+            ? "This reward request expired. Ask café staff if you still want the reward."
+            : `This request is ${response.status}.`);
     });
   }
 
   return <div className="loyal-view">
     <header className="loyal-portal-head"><div className="loyal-portal-frame loyal-portal-bar">
-      <Link href={path("home", cafeId)} className="loyal-portal-brand"><span className="loyal-icon"><Coffee size={22} /></span>Café OS</Link>
+      <Link href={path("home", cafeId)} className="loyal-portal-brand"><span className="loyal-icon"><Coffee size={22} /></span>Motherboard</Link>
       <nav className="loyal-portal-nav" aria-label="Customer portal">{navigation.map(({ key, title, icon: Icon }) =>
         <Link key={key} href={path(key, cafeId)} aria-current={view === key ? "page" : undefined}><Icon size={16} aria-hidden="true" />{title}</Link>)}</nav>
     </div></header>
@@ -146,6 +178,7 @@ export function Portal({ view, cafe, workspace }: { view: PortalView; cafe?: Caf
           </section>
           <section className="loyal-panel loyal-form"><PanelTitle icon={Gift} title="Your next reward">New points are available the next day in India. Reserved points are held for an approved reward.</PanelTitle><div><Link className="loyal-btn" href={path("rewards", cafe.id)}>Browse rewards <ArrowRight size={17} /></Link></div></section>
         </div>}
+        {data && cafe && view==="home" && <Club cafe={cafe} member={data.customer.name} points={data.customer.available} invite={source.invite} focus={source.focus}/>}
         {data && view === "rewards" && (data.rewards.length ? <section className="loyal-panel loyal-stack">
           <PanelTitle icon={Gift} title="Free items">{data.customer.available} points available. Ask the café to start a reward at checkout.</PanelTitle>
           <ul className="loyal-rewards">{data.rewards.filter((reward) => reward.active).map((reward) => <li key={reward.version} className="loyal-reward"><div><RewardCopy reward={reward} /></div><em>{reward.cost} pts</em></li>)}</ul>
@@ -163,7 +196,7 @@ export function Portal({ view, cafe, workspace }: { view: PortalView; cafe?: Caf
         </div>}
       </div>}
     </main>
-    <footer className="loyal-portal-footer"><div className="loyal-portal-frame">Café OS · Café loyalty portal</div></footer>
+    <footer className="loyal-portal-footer"><div className="loyal-portal-frame">Motherboard · Café loyalty portal</div></footer>
   </div>;
 }
 

@@ -4,10 +4,10 @@ import AxeBuilder from "@axe-core/playwright"
 async function login(page:Page,account:string,next=""){
 await page.goto(next ? '/auth/login?next='+encodeURIComponent(next) : '/auth/login',{waitUntil:'networkidle'})
 await expect(page.locator('form.auth-form')).toHaveAttribute('method',/post/i)
-await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeEnabled()
+await expect(page.getByRole('button',{name:'Login to your Motherboard account',exact:true})).toBeEnabled()
 await page.getByLabel("Email address").fill(account+"@cornercup.example.com")
 await page.locator("input[name=password]").fill("LocalCafeDemo26!")
-await page.getByRole('button',{name:'Sign in',exact:true}).click()
+await page.getByRole('button',{name:'Login to your Motherboard account',exact:true}).click()
 }
 test('guest, tablet lookup, stale selection, customer-only approval and outlet privacy',async({page,browser,baseURL})=>{
  const person=await buyer()

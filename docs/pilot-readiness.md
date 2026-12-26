@@ -10,6 +10,8 @@ If an address is missing or exposed to the network, pause setup. A failed first 
 
 For a clean release rehearsal run the full gate, then `npm.cmd run test:install -- --partial` from `web`. The second check recreates four logins with no cafés, loads the demo twice, checks the exact counts and points, restarts, and verifies role access. Both checks create temporary projects with their own ports and remove only those test volumes.
 
+The demo seed adds sample menu items and a table for each outlet. Owners manage the menu and table QR codes; signed-in linked customers can order from a table QR and pay at the counter. Staff order on a customer's behalf and manage the order queue. Marking an order paid creates pending loyalty points on the order total at the current rate.
+
 On 17 December 2026 the Windows development machine showed wildcard listeners on 54321–54324 despite the bridge's loopback setting. A host firewall may affect reachability. Check effective mappings after every restart. For an isolated test environment that controls container creation, specify each host IP explicitly when publishing a port, for example `127.0.0.1:54321:8000` for the API gateway. See [Docker Desktop networking](https://docs.docker.com/desktop/features/networking/) and the [Supabase bridge issue](https://github.com/supabase/supabase/issues/51027).
 
 ## Run a counter rehearsal

@@ -30,7 +30,7 @@ export async function updateSession(request: NextRequest) {
   const claims = data?.claims;
 
   const portal = /^\/my(?:\/|$)/.test(path);
-  const gated = portal || /^\/(?:protected|onboarding|auth\/mfa)(?:\/|$)/.test(path);
+  const gated = path === "/founder" || portal || /^\/(?:protected|onboarding|auth\/mfa)(?:\/|$)/.test(path);
   if (!claims && gated) {
     const login = new URL("/auth/login", request.url);
     if (portal) login.searchParams.set("area", "customer");

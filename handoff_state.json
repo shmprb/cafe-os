@@ -1,8 +1,10 @@
 {
-  "updated": "2026-12-23",
-  "focus": "phase-1-local",
+  "updated": "2026-12-25",
+  "focus": "marketing",
   "nextSteps": [
-    "Repeat the founder rehearsal and recovery drill in docs/local-audit-repairs.md before a release decision.",
+    "Scan printed QR samples from a physical phone on a reachable test site and record the results. See docs/marketing.md. Keep provider delivery disabled until approved templates, sender mapping, recipient permissions and delivery reports are verified.",
+    "Rehearse Motherboard sign-in and business review in docs/commerce.md with fictional accounts. Confirm pricing and payment policy before enabling any live billing.",
+    "Rerun the complete post-fix local audit and founder/recovery rehearsal before a local release decision.",
     "Use docs/pilot-readiness.md for hosted staging, email delivery and privacy sign-off.",
     "Rehearse the café workflow with its actual POS before a live pilot."
   ]
