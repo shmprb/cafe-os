@@ -1,9 +1,22 @@
 "use client";
-import { useState, useEffect, useRef, type FormEvent } from "react";
-import { Star } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Star, type LucideProps } from "lucide-react";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Icon } from "@astryxdesign/core/Icon";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
+import { PageSection } from "@/components/layout/page";
 import { call } from "@/lib/api";
-import { Share, Card, type Brand } from "./shared";
-type Member = {
+import { Share, useProblems, Voucher, type Brand } from "./shared";
+export type Member = {
   brand: Brand | null;
   invite: string | null;
   friends: number;
@@ -15,294 +28,264 @@ type Member = {
   offers: {
     id: string;
     title: string;
-    body: string;
+    body: string | null;
     code: string | null;
     gift: string;
   }[];
 };
-function Occasion({
-  label,
-  name,
-  value,
-}: {
-  label: string;
-  name: string;
-  value: string | null;
-}) {
-  const [month, day] = value?.split("-") || [];
-  return (
-    <div className="club-line">
-      <label>
-        {label} month
-        <select name={name + "Month"} defaultValue={month || ""}>
-          <option value="">None</option>
-          {Array.from({ length: 12 }, (_, i) => (
-            <option key={i} value={String(i + 1).padStart(2, "0")}>
-              {new Date(2000, i, 1).toLocaleString("en-IN", { month: "long" })}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {label} day
-        <input
-          type="number"
-          min={1}
-          max={31}
-          name={name + "Day"}
-          defaultValue={day}
-        />
-      </label>
-    </div>
-  );
-}
-export function Club({
-  cafe,
-  member,
-  points,
-  invite,
-  focus,
-}: {
-  cafe: { name: string; id: string };
-  member: string;
-  points: number;
-  invite?: string;
-  focus?: string;
-}) {
+type Action = "feedback" | "refer" | "preferences";
+type Reply = { from: Action; text: string; bad?: boolean };
+export type ClubState = ReturnType<typeof useClub>;
+
+export function useClub(c?: string) {
   const [profile, set] = useState<Member>();
-  const [stars, rate] = useState(0);
-  const [busy, lock] = useState(false);
-  const [notice, show] = useState("");
-  const [error, fail] = useState("");
-  const feedback = useRef<HTMLElement>(null);
-  const referral = useRef<HTMLElement>(null);
-  const c = cafe.id;
+  const [failed, failLoad] = useState("");
+  const [busy, lock] = useState<Action | "">("");
+  const [reply, answer] = useState<Reply>();
   useEffect(() => {
+    if (!c) return;
     let active = true;
     void call<Member>("cafe_club", { c, action: "read", payload: {} })
       .then((x) => {
         if (active) set(x);
       })
       .catch((e) => {
-        if (active) fail(e.message);
+        if (active) failLoad(e.message);
       });
     return () => {
       active = false;
     };
   }, [c]);
-  const ready = !!profile;
-  useEffect(() => {
-    if (ready)
-      (invite
-        ? referral
-        : focus === "feedback"
-          ? feedback
-          : null
-      )?.current?.scrollIntoView({ block: "center" });
-  }, [ready, focus, invite]);
-  async function save(action: string, payload: object, msg: string) {
-    lock(true);
-    fail("");
-    show("");
+  async function save(action: Action, payload: object, text: string) {
+    lock(action);
+    answer(undefined);
     try {
       set(await call<Member>("cafe_club", { c, action, payload }));
-      show(msg);
+      answer({ from: action, text });
     } catch (e) {
-      fail(e instanceof Error ? e.message : "Please try again.");
+      answer({
+        from: action,
+        text: e instanceof Error ? e.message : "Not saved. Try again.",
+        bad: true,
+      });
     } finally {
-      lock(false);
+      lock("");
     }
   }
-  function prefs(e: FormEvent<HTMLFormElement>) {
+  return { c, profile, failed, busy, reply, answer, save };
+}
+function Outcome({ club, from }: { club: ClubState; from: Action }) {
+  const r = club.reply;
+  if (r?.from !== from) return null;
+  return <Banner status={r.bad ? "error" : "success"} role={r.bad ? "alert" : "status"} title={r.text} />;
+}
+export function Vouchers({ club }: { club: ClubState }) {
+  const offers = club.profile?.offers;
+  if (!offers?.length) return null;
+  return (
+    <PageSection title="Messages and vouchers">
+      {offers.map(({ id, ...offer }) => (
+        <Voucher key={id} {...offer} />
+      ))}
+    </PageSection>
+  );
+}
+const FilledStar = (props: LucideProps) => <Star {...props} fill="currentColor" />;
+export function Feedback({ club, focus }: { club: ClubState; focus: boolean }) {
+  const [stars, rate] = useState(0);
+  const [note, write] = useState("");
+  useEffect(() => {
+    if (focus)
+      document.getElementById("feedback")?.scrollIntoView({ block: "center" });
+  }, [focus]);
+  const review = club.profile?.brand?.review;
+  return (
+    <VStack id="feedback">
+      <PageSection title="How was your visit?">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (club.busy) return;
+            void club.save("feedback", { stars, note }, "Feedback saved. Thank you.");
+          }}
+        >
+          <VStack gap={4}>
+            <HStack gap={1} role="group" aria-label="Your rating">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <ToggleButton
+                  key={i}
+                  isIconOnly
+                  size="lg"
+                  label={i + (i === 1 ? " star" : " stars")}
+                  icon={<Icon icon={stars >= i ? FilledStar : Star} size="lg" color="inherit" />}
+                  isPressed={stars === i}
+                  onPressedChange={() => rate(i)}
+                />
+              ))}
+            </HStack>
+            {stars > 0 && (
+              <>
+                <TextArea
+                  label="Private feedback"
+                  description="Shared with the restaurant owner. Sending again today replaces what you sent."
+                  value={note}
+                  htmlMaxLength={500}
+                  onChange={(value) => write(value.slice(0, 500))}
+                />
+                <HStack>
+                  <Button type="submit" variant="primary" label="Send feedback" isLoading={club.busy === "feedback"} isDisabled={!!club.busy} />
+                </HStack>
+              </>
+            )}
+            <Outcome club={club} from="feedback" />
+          </VStack>
+        </form>
+        {review && <Link href={review} isExternalLink>Write a Google review</Link>}
+      </PageSection>
+    </VStack>
+  );
+}
+export function Referral({ club, invite }: { club: ClubState; invite?: string }) {
+  const p = club.profile;
+  const reward = p?.brand?.reward;
+  const shown = !!reward;
+  useEffect(() => {
+    if (invite && shown)
+      document.getElementById("referral")?.scrollIntoView({ block: "center" });
+  }, [invite, shown]);
+  if (!p || !reward) return null;
+  return (
+    <VStack id="referral">
+      <PageSection title="Refer a friend" description={`You both get ${reward} after your friend’s first paid visit.`}>
+        {invite && !p.joined && !p.invite && (
+          <HStack>
+            <Button
+              variant="primary"
+              label="Accept referral"
+              isLoading={club.busy === "refer"}
+              isDisabled={!!club.busy}
+              onClick={() =>
+                void club.save(
+                  "refer",
+                  { invite },
+                  "Referral accepted. You get the reward after your first purchase.",
+                )
+              }
+            />
+          </HStack>
+        )}
+        {invite && !p.joined && p.invite && invite !== p.invite && <Text as="p" color="secondary">A friend’s link works only before your first purchase here.</Text>}
+        {p.joined && <Text weight="semibold">Referral accepted</Text>}
+        <Outcome club={club} from="refer" />
+        {p.invite ? (
+          <>
+            <Share
+              url={
+                window.location.origin + "/my?c=" + club.c + "&invite=" + p.invite
+              }
+            />
+            <Text color="secondary">
+              {p.friends === 0
+                ? "No friends have joined yet."
+                : p.friends === 1
+                  ? "1 friend joined."
+                  : p.friends + " friends joined."}
+            </Text>
+          </>
+        ) : (
+          <Text as="p" color="secondary">
+            Your invitation link appears here after your first purchase.
+          </Text>
+        )}
+      </PageSection>
+    </VStack>
+  );
+}
+const months = Array.from({ length: 12 }, (_, i) => ({
+  value: String(i + 1).padStart(2, "0"),
+  label: new Date(2000, i, 1).toLocaleString("en-IN", { month: "long" }),
+}));
+type Occasion = { month: string; day: string };
+const occasion = (value: string | null): Occasion => {
+  const [month = "", day = ""] = value?.split("-") ?? [];
+  return { month, day };
+};
+/** The stored form of a date, null when both parts are empty, or undefined when it is not a real date. */
+function stored({ month, day }: Occasion) {
+  if (!month && !day) return null;
+  if (!month || !Number(day) || Number(day) > new Date(2000, Number(month), 0).getDate())
+    return undefined;
+  return month + "-" + day.padStart(2, "0");
+}
+export function Preferences({ club, cafe }: { club: ClubState; cafe: string }) {
+  if (!club.profile) return null;
+  return <PreferencesForm club={club} cafe={cafe} saved={club.profile} />;
+}
+function PreferencesForm({ club, cafe, saved }: { club: ClubState; cafe: string; saved: Member }) {
+  const [sms, setSms] = useState(saved.sms);
+  const [whatsapp, setWhatsapp] = useState(saved.whatsapp);
+  const [birthday, setBirthday] = useState(() => occasion(saved.birthday));
+  const [anniversary, setAnniversary] = useState(() => occasion(saved.anniversary));
+  const { keep, passes, status } = useProblems<"birthday" | "anniversary">();
+  const dates = [
+    ["birthday", "Birthday", birthday, setBirthday],
+    ["anniversary", "Anniversary", anniversary, setAnniversary],
+  ] as const;
+  function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    function date(key: string) {
-      const m = form.get(key + "Month"),
-        d = form.get(key + "Day");
-      if (!m && !d) return null;
-      if (!m || !d || Number(d) > new Date(2000, Number(m), 0).getDate())
-        return "invalid";
-      return m + "-" + String(d).padStart(2, "0");
-    }
-    const birthday = date("birthday"),
-      anniversary = date("anniversary");
-    if (birthday === "invalid" || anniversary === "invalid") {
-      fail("Choose a valid month and day, or clear both fields.");
+    if (club.busy) return;
+    const next = { birthday: stored(birthday), anniversary: stored(anniversary) };
+    const problem = "Enter a day in the month you chose, or clear both the month and the day.";
+    if (!passes({
+      ...(next.birthday === undefined && { birthday: problem }),
+      ...(next.anniversary === undefined && { anniversary: problem }),
+    })) {
+      club.answer(undefined);
       return;
     }
-    void save(
-      "preferences",
-      {
-        sms: form.has("sms"),
-        whatsapp: form.has("whatsapp"),
-        birthday,
-        anniversary,
-      },
-      "Your preferences are saved.",
-    );
+    void club.save("preferences", { sms, whatsapp, ...next }, "Your preferences are saved.");
   }
-  const p = profile;
-  const b = p?.brand;
   return (
-    <div className="club">
-      {p && (
-        <div className="club-grid">
-          <div className="club-stack">
-            {b && (
-              <Card
-                name={cafe.name}
-                brand={b}
-                member={member}
-                points={points}
-              />
-            )}
-            {p.offers.map((o) => (
-              <section className="club-stack" key={o.id}>
-                <h2>{o.title}</h2>
-                <p>{o.body}</p>
-                {o.code && (
-                  <>
-                    <strong>{o.gift}</strong>
-                    <small>Show this one-use voucher at the café</small>
-                    <code>{o.code}</code>
-                  </>
-                )}
-              </section>
-            ))}
-            {b?.reward && (
-              <section ref={referral} className="club-stack">
-                <h2>Refer a friend</h2>
-                <p>
-                  You both receive {b.reward} after your friend’s first paid
-                  visit.
-                </p>
-                {invite && !p.joined && invite !== p.invite && (
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      void save(
-                        "refer",
-                        { invite },
-                        "Referral accepted. Make your first purchase to earn your reward.",
-                      )
-                    }
-                  >
-                    Accept referral
-                  </button>
-                )}
-                {p.joined && <strong>Referral accepted</strong>}
-                {p.invite ? (
-                  <>
-                    <Share
-                      url={
-                        window.location.origin +
-                        "/my?c=" +
-                        c +
-                        "&invite=" +
-                        p.invite
-                      }
-                    />
-                    <small>Friends joined · {p.friends}</small>
-                  </>
-                ) : (
-                  <small>Make a purchase to unlock your invitation link.</small>
-                )}
-              </section>
-            )}
-          </div>
-          <div className="club-stack">
-            <section ref={feedback} className="club-stack">
-              <h2>How was your visit?</h2>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void save(
-                    "feedback",
-                    { stars, note: new FormData(e.currentTarget).get("note") },
-                    "Feedback saved. Thank you!",
-                  );
-                }}
-              >
-                <div className="club-line stars">
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <button
-                      type="button"
-                      key={i}
-                      aria-label={i + " stars"}
-                      aria-pressed={stars === i}
-                      onClick={() => rate(i)}
-                    >
-                      <Star fill={stars >= i ? "currentColor" : "none"} />
-                    </button>
-                  ))}
-                </div>
-                <label>
-                  Private feedback
-                  <textarea
-                    name="note"
-                    rows={2}
-                    maxLength={500}
-                    placeholder="What could we improve?"
-                  />
-                </label>
-                <small>
-                  Shared with the café owner. Sending again updates today’s
-                  feedback.
-                </small>
-                <button disabled={busy || !stars}>Send feedback</button>
-              </form>
-              {b?.review && (
-                <a
-                  className="club-btn quiet"
-                  href={b.review}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Write a Google review ↗
-                </a>
-              )}
-            </section>
-            <section>
-              <form onSubmit={prefs}>
-                <h2>Offers & dates</h2>
-                <small>
-                  Optional reminders and promotions from {cafe.name} on your
-                  registered mobile. Untick and save to unsubscribe at any time.
-                  Your points stay the same.
-                </small>
-                <label>
-                  <input name="sms" type="checkbox" defaultChecked={p.sms} />
-                  SMS offers
-                </label>
-                <label>
-                  <input
-                    name="whatsapp"
-                    type="checkbox"
-                    defaultChecked={p.whatsapp}
-                  />
-                  WhatsApp offers
-                </label>
-                <Occasion name="birthday" label="Birthday" value={p.birthday} />
-                <Occasion
-                  name="anniversary"
-                  label="Anniversary"
-                  value={p.anniversary}
+    <PageSection
+      title="Offers and dates"
+      description={`Optional reminders and promotions from ${cafe} on your registered mobile. Untick and save to unsubscribe at any time. Your points stay the same.`}
+    >
+      <form onSubmit={submit}>
+        <VStack gap={4}>
+          <FormLayout>
+            <CheckboxInput label="SMS offers" value={sms} onChange={setSms} />
+            <CheckboxInput label="WhatsApp offers" value={whatsapp} onChange={setWhatsapp} />
+            {dates.map(([key, label, value, set]) => (
+              <HStack key={key} gap={3} vAlign="start">
+                <Selector
+                  label={label + " month"}
+                  width="100%"
+                  hasClear
+                  placeholder="None"
+                  options={months}
+                  value={value.month || null}
+                  onChange={(month) => set({ ...value, month: month ?? "" })}
                 />
-                <button disabled={busy}>Save preferences</button>
-              </form>
-            </section>
-          </div>
-        </div>
-      )}
-      {(notice || error) && (
-        <p
-          className="club-alert"
-          style={{ position: "sticky", bottom: "1rem" }}
-          role={error ? "alert" : "status"}
-        >
-          {error || notice}
-        </p>
-      )}
-    </div>
+                <TextInput
+                  ref={keep(key)}
+                  label={label + " day"}
+                  width="100%"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={value.day}
+                  status={status(key)}
+                  statusVariant="detached"
+                  onChange={(day) => set({ ...value, day: day.replace(/\D/g, "").slice(0, 2) })}
+                />
+              </HStack>
+            ))}
+          </FormLayout>
+          <Outcome club={club} from="preferences" />
+          <HStack>
+            <Button type="submit" variant="primary" label="Save preferences" isLoading={club.busy === "preferences"} isDisabled={!!club.busy} />
+          </HStack>
+        </VStack>
+      </form>
+    </PageSection>
   );
 }

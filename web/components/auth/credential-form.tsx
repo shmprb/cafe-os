@@ -1,25 +1,29 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowRight, AtSign, KeyRound, Store } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { createClient } from "@/lib/supabase/client";
-import { CodeField, PasswordField } from "./inputs";
+import { CodeField, EmailField, PasswordField, SubmitButton } from "./inputs";
 import { MobileField, normalizeMobile, type DialCode } from "./mobile";
 import { useHydrated } from "./use-hydrated";
-import { authFailureMessage, type AuthErrorContext } from "./policy";
+import { codeProblem, digits, emailProblem, passes, passwordProblem, useField } from "./use-field";
+import { AuthCard } from "./frame";
+import { Steps } from "./steps";
+import { authFailureMessage, credentialFailureMessage, type AuthErrorContext } from "./policy";
 import { signUpDestination } from "./destinations";
 
 type Mode = "login" | "customer" | "signup" | "recovery";
 
-function getSignupDetails(form: FormData) {
-  const fullName = String(form.get("full_name") ?? "").trim();
-  if (!fullName) return { ok: false as const, error: "Enter your full name." };
-  if (fullName.length > 120) return { ok: false as const, error: "Your full name is too long." };
-  const dial = String(form.get("dial") ?? "+91");
-  const phone = normalizeMobile(dial, form.get("mobile"));
-  if (!phone.ok) return { ok: false as const, error: phone.error };
-  return { ok: true as const, fullName, mobile: phone.mobile };
+function Other({ children, href, link }: { children: ReactNode; href: string; link: string }) {
+  return <Text as="p" color="secondary">{children} <Link href={href}>{link}</Link></Text>;
 }
 
 export function CredentialForm({ mode, destination, initialKind }: { mode: Mode; destination: string; initialKind?: string }) {
@@ -27,71 +31,68 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
   const [phase, setPhase] = useState<"initial" | "invite" | "code">("initial");
   const [otpLogin, setOtpLogin] = useState(false);
   const [dial, setDial] = useState<DialCode>("+91");
-  const inviteInput = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (phase === "invite") inviteInput.current?.focus();
-  }, [phase]);
-  const [email, setEmail] = useState("");
+  const fullName = useField(120);
+  const email = useField(254);
+  const mobile = useField(24);
+  const password = useField(72);
+  const inviteCode = useField(200);
+  const code = useField(6, digits);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [kind, setKind] = useState(initialKind === "staff" ? "staff" : "owner");
+  const signingUp = mode === "signup";
+  const step = phase === "initial" ? 0 : phase === "invite" ? 1 : 2;
   const title = phase === "invite" ? "Enter your invitation code" : phase === "code" ? "Check your email" : {
-    login: "Welcome back",
-    customer: "Your café rewards",
-    signup: "Join Motherboard",
+    login: "Sign in",
+    customer: "See your points and rewards",
+    signup: "Create your account",
     recovery: "Reset your password",
   }[mode];
+  const recipient = <Text weight="semibold" color="primary" wordBreak="break-word">{email.value.trim().toLowerCase()}</Text>;
   const description = phase === "invite"
-    ? "Use the 64-character " + (kind === "staff" ? "staff" : "owner") + " invitation for " + email + "."
-    : phase === "code" ? "Enter the six-digit code we sent to " + email + "." : {
-    login: "Sign in to your café workspace.",
-    customer: "Sign in with an email code to see your points and rewards.",
-    signup: "Enter your details first. You’ll need your invitation on the next screen.",
-    recovery: "Enter your account email. We'll send a code to verify the reset before you choose a new password. Owners also verify with their authenticator.",
-  }[mode];
+    ? <>It must be the invitation sent to {recipient}.</>
+    : phase === "code" ? (mode === "recovery"
+      ? <>If {recipient} has a Maître account, a six-digit code is on its way.</>
+      : <>We sent a six-digit code to {recipient}.</>)
+    : {
+      login: "For restaurant owners and staff.",
+      customer: "We email you a six-digit code to sign in. There is no password.",
+      signup: "Maître is by invitation. Use the email address your invitation was sent to and keep the code ready for the next step.",
+      recovery: "We email you a six-digit code, then you choose a new password. Owners also need their authenticator app.",
+    }[mode];
   const codeGuidance = mode === "recovery"
-    ? "Codes expire and can be used once. If the code is invalid or has expired, request a fresh one. Lost your authenticator? Ask the café owner or operator to verify your identity and arrange a replacement. Never share codes or setup keys."
-    : mode === "signup"
-      ? "Codes and invitations expire. If your invitation has expired, ask the café owner or operator who issued it for a replacement invitation."
-      : "Codes expire and can only be used once. If the code is invalid or has expired, check the email address and request a fresh code.";
-  const wrapperClass = ["stack", mode === "login" ? "auth-login" : "", mode === "signup" ? "auth-signup" : ""]
-    .filter(Boolean)
-    .join(" ");
-  const primaryLabel = pending
-    ? "Please wait."
-    : phase === "code"
-      ? "Verify email code"
-      : phase === "invite"
-        ? "Create account"
-        : mode === "login"
-          ? "Login to your Motherboard account"
-          : mode === "signup"
-            ? "Sign up today for free"
-            : "Email me a code";
-  const noArrow = phase === "initial" && (mode === "login" || mode === "signup");
+    ? "The code expires and works once. If it is refused, request a new one. Lost your authenticator? Contact Maître so we can confirm who you are. Never share codes or setup keys."
+    : signingUp
+      ? "The code expires and works once. Invitations expire too. If yours has, ask the restaurant owner or Maître for a replacement invitation."
+      : "The code expires and works once. If it is refused, check the email address and request a new one. Never share it, even with restaurant staff.";
+  const primaryLabel = phase === "code"
+    ? "Verify email code"
+    : phase === "invite"
+      ? "Create account"
+      : signingUp
+        ? "Continue"
+        : mode === "login" && !otpLogin ? "Sign in" : "Email me a code";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!hydrated || pending) return;
-    const form = new FormData(event.currentTarget);
-    const password = String(form.get("password") ?? "");
-    const address = String(form.get("email") ?? email).trim().toLowerCase();
+    const address = email.value.trim().toLowerCase();
+    const phone = normalizeMobile(dial, mobile.value);
 
-    if (mode === "signup" && phase === "initial") {
-      const details = getSignupDetails(form);
-      if (!details.ok) {
-        setError(details.error);
+    if (phase === "initial") {
+      const usesPassword = signingUp || (mode === "login" && !otpLogin);
+      if (!passes(
+        [fullName, signingUp && !fullName.value.trim() && "Enter your full name."],
+        [email, emailProblem(email)],
+        [mobile, signingUp && !phone.ok && phone.error],
+        [password, usesPassword && passwordProblem(password, signingUp)],
+      )) return;
+      if (signingUp) {
+        setError("");
+        setPhase("invite");
         return;
       }
-      if (password.length < 10) {
-        setError("Use at least 10 characters for your password.");
-        return;
-      }
-      setEmail(address);
-      setError("");
-      setPhase("invite");
-      return;
-    }
+    } else if (phase === "code" && !passes([code, codeProblem(code)])) return;
 
     const auth = createClient().auth;
     const joinPath = "/onboarding?kind=" + kind;
@@ -99,9 +100,8 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
     setError("");
     try {
       if (phase === "code") {
-        const token = String(form.get("code") ?? "").trim();
         const { error } = await auth.verifyOtp({
-          email: address, token, type: mode === "recovery" ? "recovery" : "email",
+          email: address, token: code.value, type: mode === "recovery" ? "recovery" : "email",
         });
         if (error) throw error;
         if (mode === "recovery") {
@@ -120,27 +120,22 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
           });
           if (error) throw error;
         } else {
-          const { error } = await auth.signInWithPassword({ email: address, password });
+          const { error } = await auth.signInWithPassword({ email: address, password: password.value });
           if (error) throw error;
           window.location.replace(destination);
           return;
         }
       } else if (mode === "signup") {
-        const details = getSignupDetails(form);
-        if (!details.ok) {
-          setError(details.error);
-          return;
-        }
-        if (password.length < 10) throw new Error("Use at least 10 characters for your password.");
-        const code = String(form.get("invite") ?? "").trim().toLowerCase();
-        if (!/^[0-9a-f]{64}$/.test(code)) throw new Error("Paste the 64-character invitation code.");
+        const invitation = inviteCode.value.trim().toLowerCase();
+        if (!phone.ok) throw new Error(phone.error);
+        if (!passes([inviteCode, !/^[0-9a-f]{64}$/.test(invitation) && "Paste the 64-character invitation code."])) return;
         const { data, error } = await auth.signUp({
           email: address,
-          password,
-          options: { data: { full_name: details.fullName, mobile: details.mobile } },
+          password: password.value,
+          options: { data: { full_name: fullName.value.trim(), mobile: phone.mobile } },
         });
         if (error) throw error;
-        sessionStorage.setItem("cafe-os:invite", JSON.stringify({ code, email: address, kind }));
+        sessionStorage.setItem("cafe-os:invite", JSON.stringify({ code: invitation, email: address, kind }));
         if (data.session) {
           window.location.replace(joinPath);
           return;
@@ -153,15 +148,16 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
         if (error) throw error;
       }
 
-      setEmail(address);
+      password.change("");
+      code.change("");
       setPhase("code");
     } catch (err) {
-      const raw = err instanceof Error ? err.message : "Something went wrong. Please try again.";
+      const raw = err instanceof Error ? err.message : "";
       if (phase === "code") {
         const context: AuthErrorContext = mode === "recovery" ? "recovery" : mode === "signup" ? "invite" : "code";
         setError(authFailureMessage(raw, context));
       } else {
-        setError(raw);
+        setError(credentialFailureMessage(raw));
       }
     } finally {
       setPending(false);
@@ -169,162 +165,66 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
   }
 
   return (
-    <div className={wrapperClass}>
-      {mode === "customer" && (
-        <nav className="auth-tabs" aria-label="Sign-in options">
-          <Link href="/auth/login">Café team</Link>
-          <Link href="/auth/login?area=customer" aria-current="page">Customer</Link>
-        </nav>
-      )}
-      {mode === "login" && phase !== "code" ? (
-        <header className="auth-welcome">
-          <span className="auth-avatar" aria-hidden="true" />
-          <h1>Welcome back!<br />Happy to serve you again.</h1>
-        </header>
-      ) : mode === "signup" && phase === "initial" ? (
-        <header className="auth-intro">
-          <h1>Get Started - <em>{"It's Free"}</em></h1>
-          <p>Take the first step towards growing your business</p>
-        </header>
-      ) : (
-        <header className="auth-heading">
-          <span className="auth-icon">
-            {phase === "code" || mode === "customer" ? <AtSign size={23} aria-hidden="true" /> : mode === "recovery" ? <KeyRound size={23} aria-hidden="true" /> : <Store size={23} aria-hidden="true" />}
-          </span>
-          <h1 aria-live="polite">{title}</h1>
-          <p className="break-words">{description}</p>
-        </header>
-      )}
-      <form className="auth-form" method="post" onSubmit={submit}>
-        {phase !== "code" && (
-          <div hidden={phase === "invite"}>
-            <div className="stack">
-              {mode === "signup" ? (
-                <>
-                  <label className="field">
-                    Full Name
-                    <input
-                      className="control"
-                      name="full_name"
-                      type="text"
-                      autoComplete="name"
-                      placeholder="First & last name"
-                      maxLength={120}
-                      required
-                    />
-                  </label>
-                  <label className="field">
-                    Email
-                    <input
-                      className="control"
-                      name="email"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="Enter email"
-                      maxLength={254}
-                      defaultValue={email}
-                      required
-                    />
-                  </label>
-                  <MobileField dial={dial} onDialChange={setDial} />
-                  <PasswordField newPassword placeholder="Create a safe password" />
-                </>
-              ) : (
-                <>
-                  <label className="field">
-                    Email address
-                    <input
-                      className="control"
-                      name="email"
-                      type="email"
-                      autoComplete="email"
-                      placeholder={mode === "login" ? "Enter registered email" : "you@example.com"}
-                      maxLength={254}
-                      defaultValue={email}
-                      required
-                    />
-                  </label>
-                  {mode === "login" && !otpLogin && (
-                    <>
-                      <PasswordField placeholder="Password" />
-                      <div className="auth-actions">
-                        <button
-                          type="button"
-                          className="text-link"
-                          onClick={() => {
-                            setOtpLogin(true);
-                            setError("");
-                          }}
-                        >
-                          Login with OTP instead
-                        </button>
-                        <Link className="text-link" href="/auth/forgot-password">Forgot password?</Link>
-                      </div>
-                    </>
-                  )}
-                  {mode === "login" && otpLogin && (
-                    <div className="auth-actions">
-                      <button
-                        type="button"
-                        className="text-link"
-                        onClick={() => {
-                          setOtpLogin(false);
-                          setError("");
-                        }}
-                      >
-                        Login with password instead
-                      </button>
-                      <Link className="text-link" href="/auth/forgot-password">Forgot password?</Link>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        )}
-        {phase === "invite" && (
+    <AuthCard
+      title={title} description={description}
+      before={signingUp && <Steps label="Creating your account" names={["Your details", "Invitation", "Email code"]} now={step} />}
+    >
+      <form method="post" noValidate onSubmit={submit}>
+        <FormLayout defaultOptionality="required">
+          {phase === "initial" && (
+            <>
+              {signingUp && <TextInput id={fullName.id} label="Full name" htmlName="full_name" isRequired autoComplete="name" value={fullName.value} onChange={fullName.change} status={fullName.status} />}
+              <EmailField field={email} />
+              {signingUp && <MobileField field={mobile} dial={dial} onDialChange={setDial} />}
+              {signingUp && <PasswordField field={password} newPassword />}
+              {mode === "login" && !otpLogin && <PasswordField field={password} beside={<Link href="/auth/forgot-password">Forgot password?</Link>} />}
+            </>
+          )}
+          {phase === "invite" && (
+            <>
+              <RadioList label="Invitation type" htmlName="kind" orientation="horizontal" value={kind} onChange={(value: string) => setKind(value)}>
+                <RadioListItem label="Owner" value="owner" />
+                <RadioListItem label="Staff" value="staff" />
+              </RadioList>
+              <TextInput
+                id={inviteCode.id} label="Invitation code" htmlName="invite" isRequired hasAutoFocus autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
+                description={`Paste all 64 characters. ${kind === "staff" ? "The restaurant owner" : "Maître"} gave you this code. Next, we email you a separate six-digit code.`}
+                value={inviteCode.value} onChange={inviteCode.change} status={inviteCode.status}
+              />
+            </>
+          )}
+          {phase === "code" && <CodeField field={code} focus />}
+          {error && <Banner status="error" role="alert" title={error} />}
+          <SubmitButton label={primaryLabel} ready={hydrated} busy={pending} />
+          {phase !== "initial" && (
+            <Button
+              label={phase === "invite" ? "Edit account details" : "Change email or request a new code"} size="lg" isDisabled={pending}
+              onClick={() => { setError(""); setPhase("initial"); }}
+            />
+          )}
+          {phase === "initial" && mode === "login" && (
+            <>
+              <Divider label="or" />
+              <Button
+                label={otpLogin ? "Use my password instead" : "Email me a code instead"} size="lg" isDisabled={!hydrated || pending}
+                onClick={() => { setOtpLogin(!otpLogin); setError(""); password.change(""); }}
+              />
+            </>
+          )}
+        </FormLayout>
+      </form>
+      {phase === "code" && <Text as="p" color="secondary">{codeGuidance}</Text>}
+      <VStack gap={1}>
+        {mode === "login" && (
           <>
-            <label className="field">
-              Invitation type
-              <select className="control" value={kind} onChange={(event) => setKind(event.target.value === "staff" ? "staff" : "owner")}>
-                <option value="owner">Café owner</option>
-                <option value="staff">Café staff</option>
-              </select>
-            </label>
-            <label className="field">
-              Invitation code
-              <input className="control" ref={inviteInput} name="invite" autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby="invite-help" required />
-              <small id="invite-help">Paste the code your café owner or Motherboard sent you. We’ll email a separate six-digit code when you create your account.</small>
-            </label>
+            <Other href={signUpDestination(destination)} link="Create your account">Have an invitation?</Other>
+            <Other href="/auth/login?area=customer" link="Customer sign in">Collecting points?</Other>
           </>
         )}
-        {phase === "code" && <CodeField />}
-        {phase === "code" && <p className="subtle">{codeGuidance}</p>}
-        {error && <p className="notice notice-error" role="alert">{error}</p>}
-        <button className="button" disabled={!hydrated || pending}>
-          {primaryLabel}
-          {!noArrow && <ArrowRight size={17} aria-hidden="true" />}
-        </button>
-        {phase === "invite" && (
-          <button type="button" className="button-secondary" disabled={pending} onClick={() => { setError(""); setPhase("initial"); }}>
-            Edit account details
-          </button>
-        )}
-        {phase === "code" && (
-          <button type="button" className="button-secondary" disabled={pending} onClick={() => { setError(""); setPhase("initial"); }}>
-            Change email or request a new code
-          </button>
-        )}
-      </form>
-      {mode === "login" && (
-        <>
-          <p className="auth-alt">{"Don't have an account? "}<Link className="text-link" href={signUpDestination(destination)}>Sign up</Link></p>
-          <p className="auth-alt"><Link className="text-link" href="/auth/login?area=customer">Customer sign in</Link></p>
-        </>
-      )}
-      {(mode === "signup" || mode === "recovery") && (
-        <p className="auth-alt"><Link className="text-link" href="/auth/login">Back to sign in</Link></p>
-      )}
-    </div>
+        {mode === "customer" && <Other href="/auth/login" link="Team sign in">Work at the restaurant?</Other>}
+        {signingUp && <Other href="/auth/login" link="Back to sign in">Already have an account?</Other>}
+        {mode === "recovery" && <Other href="/auth/login" link="Back to sign in">Remembered it?</Other>}
+      </VStack>
+    </AuthCard>
   );
 }

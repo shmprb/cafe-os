@@ -68,7 +68,7 @@ test("marketing and mobile customer offers", async ({
   await page.locator("input[name=password]:visible").fill(password);
   await page
     .getByRole("button", {
-      name: "Login to your Motherboard account",
+      name: "Sign in",
       exact: true,
     })
     .click();
@@ -78,57 +78,76 @@ test("marketing and mobile customer offers", async ({
   await page.getByRole("button", { name: "Set up authenticator" }).click();
   await expect(page.getByAltText("Authenticator setup QR code")).toBeVisible();
   await page.getByText("Show manual setup key").click();
-  const secret = (await page.locator("code.auth-secret").textContent())!.trim();
+  const secret = (await page.locator("code").textContent())!.trim();
   await page.getByLabel("Authenticator code").fill(totp(secret));
   await page.getByRole("button", { name: "Verify code" }).click();
   await expect(page).toHaveURL(/\/protected\/owner\/marketing$/);
   // MFA redirects to a new document. Wait for its scripts before the first interaction.
   await page.waitForLoadState("load");
-  await page.getByRole("button", { name: "Loyalty card", exact: true }).click();
+  const saved = page.getByRole("region", { name: "Notifications" });
+  await page.getByRole("tab", { name: "Loyalty card", exact: true }).click();
   await page.getByLabel("Brand colour").fill("#ffffff");
-  const card = page.locator(".club-card");
-  await expect(card).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  // Include the brightest decorative stroke over the lightest gradient stop.
-  const contrast = await card.evaluate((el) => {
-    const style = getComputedStyle(el);
-    const ring = getComputedStyle(el, "::after");
-    const stops = [
-      ...style.backgroundImage.matchAll(/rgba[(]0, 0, 0, ([0-9.]+)[)]/g),
-    ];
-    const alpha = (colour: string) =>
-      Number(colour.match(/, ([0-9.]+)[)]$/)?.[1] ?? 1);
-    const stroke = Math.max(
-      alpha(ring.borderTopColor),
-      alpha(ring.outlineColor),
-    );
-    const value =
-      1 - Math.min(...stops.map((s) => Number(s[1]))) * (1 - stroke);
-    return 1.05 / (Math.pow((value + 0.055) / 1.055, 2.4) + 0.05);
-  });
-  await expect(card.locator("strong")).toHaveCSS("color", "rgb(255, 255, 255)");
-  expect(contrast).toBeGreaterThanOrEqual(4.5);
+  const card = page.getByRole("region", { name: "Loyalty card" });
+  const painted = card.locator('[style*="background-color"]');
+  await expect(painted).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  // Every line of text on the card has to read against the owner's colour, from white to a hard mid tone.
+  const contrast = () =>
+    card.evaluate((el) => {
+      const light = (colour: string) => {
+        const [r, g, b] = colour
+          .match(/[0-9.]+/g)!
+          .slice(0, 3)
+          .map((part) => {
+            const v = Number(part) / 255;
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+      };
+      // The colour behind a line of text is that of the nearest painted element around it.
+      const behind = (node: Element | null): string => {
+        const colour = node ? getComputedStyle(node).backgroundColor : "rgb(255, 255, 255)";
+        return /^rgba\(.*, 0\)$|^transparent$/.test(colour) ? behind(node!.parentElement) : colour;
+      };
+      const text = [...el.querySelectorAll("*")].filter((node) =>
+        [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.textContent!.trim()),
+      );
+      if (text.length < 6) throw new Error("The card is missing text");
+      return Math.min(
+        ...text.map((node) => {
+          const back = light(behind(node));
+          const value = light(getComputedStyle(node).color);
+          return Math.max(back, value) / Math.min(back, value);
+        }),
+      );
+    });
+  await expect(card.getByText(/more for/).first()).toBeVisible();
+  expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+  await page.getByLabel("Brand colour").fill("#767676");
+  await expect(painted).toHaveCSS("background-color", "rgb(118, 118, 118)");
+  expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+  await page.getByLabel("Brand colour").fill("#ffffff");
   await page.getByLabel("Program name").fill("Bean Society");
   await page
     .getByLabel("Google review link")
     .fill("https://g.page/r/demo/review");
   await page.getByRole("button", { name: "Save loyalty card" }).click();
-  await expect(page.getByText("Loyalty card and links saved.")).toBeVisible();
-  await page.getByRole("button", { name: "Referrals", exact: true }).click();
+  await expect(saved.getByText("Loyalty card and links saved.")).toBeVisible();
+  await page.getByRole("tab", { name: "Vouchers and referrals", exact: true }).click();
   await page.getByLabel("Reward for each person").fill("Mini muffin");
   await page.getByRole("button", { name: "Save referral reward" }).click();
-  await expect(page.getByText("Referral settings saved.")).toBeVisible();
-  await page.getByRole("button", { name: "Smart QR" }).click();
-  await expect(page.locator(".club-qr")).toHaveCount(3);
+  await expect(saved.getByText("Referral settings saved.")).toBeVisible();
+  await page.getByRole("tab", { name: "QR codes" }).click();
+  await expect(page.getByRole("img", { name: /QR code$/ })).toHaveCount(3);
   const url = await page.getByLabel("Share link").nth(1).inputValue();
-  await page.getByRole("button", { name: "Campaigns", exact: true }).click();
+  await page.getByRole("tab", { name: "Campaigns", exact: true }).click();
   await page.getByRole("button", { name: "New campaign" }).click();
-  await page.getByLabel("Campaign name").fill("Weekend club");
+  await page.getByRole("textbox", { name: "Campaign name" }).fill("Weekend club");
   await page
-    .getByLabel("Message", { exact: true })
+    .getByRole("textbox", { name: "Message" })
     .fill("Welcome to the weekend");
   await page.getByLabel("One-use reward").fill("Espresso");
   await page.getByRole("button", { name: "Schedule campaign" }).click();
-  await expect(page.getByText("Campaign scheduled.")).toBeVisible();
+  await expect(saved.getByText("Campaign scheduled.")).toBeVisible();
   await fixtureRows("select cafe_private.run_campaigns($1)", [person.cafe]);
   const context = await browser.newContext({
     baseURL,
@@ -145,6 +164,9 @@ test("marketing and mobile customer offers", async ({
   await expect(
     customer.getByText("Feedback saved.", { exact: false }),
   ).toBeVisible();
+  const code = await customer.getByRole("article", { name: "Weekend club" }).getByText(/^[0-9A-F]{12}$/i).innerText();
+  await customer.getByRole("button", { name: "Open navigation" }).click();
+  await customer.getByRole("link", { name: "Account" }).click();
   await customer.getByLabel("WhatsApp offers").check();
   await customer.getByRole("button", { name: "Save preferences" }).click();
   await expect(customer.getByText("Your preferences are saved.")).toBeVisible();
@@ -153,26 +175,25 @@ test("marketing and mobile customer offers", async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  const code = await customer.locator(".club code").first().innerText();
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(page.getByText("Updated.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Feedback", exact: true }).click();
+  await expect(saved.getByText("Updated.", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Feedback", exact: true }).click();
   await expect(page.getByText("Loved the espresso")).toBeVisible();
-  await page.getByRole("button", { name: "Referrals", exact: true }).click();
+  await page.getByRole("tab", { name: "Vouchers and referrals", exact: true }).click();
   await page.getByLabel("Voucher code").fill(code);
   await page.getByRole("button", { name: "Mark as used" }).click();
-  await expect(page.getByText("Redeemed · Espresso")).toBeVisible();
+  await expect(page.getByText("Redeemed: Espresso")).toBeVisible();
   const [voucher] = await fixtureRows(
     "insert into cafe_private.deliveries(org,person,source,occasion,gift,status) select organisation_id,customer_id,id,'referral','Mini muffin','portal' from public.loyalty_sales where organisation_id=$1 and customer_id=$2 returning code,source",
     [person.cafe, person.id],
   );
   await page.getByLabel("Voucher code").fill(voucher.code);
   await page.getByRole("button", { name: "Mark as used" }).click();
-  await expect(page.getByText("Redeemed · Mini muffin")).toBeVisible();
+  await expect(page.getByText("Redeemed: Mini muffin")).toBeVisible();
   const purchases = page
-    .locator(".club-stat")
-    .filter({ hasText: "Qualifying purchases" })
-    .locator("b");
+    .getByRole("tabpanel")
+    .locator("dt", { hasText: "Qualifying purchases" })
+    .locator("xpath=following-sibling::dd[1]");
   await expect(purchases).toHaveText("1");
   const response = await page.request.post("/api/cafe", {
     headers: { Origin: new URL(page.url()).origin },

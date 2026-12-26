@@ -1,5 +1,8 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { VStack } from "@astryxdesign/core/Layout";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { PageHeader } from "@/components/layout/page";
 import { loadWorkspace } from "@/lib/workspace";
 import { OrdersPanel } from "@/features/orders/orders-panel";
 
@@ -12,10 +15,5 @@ async function OrdersContent() {
 }
 
 export default function Page() {
-  return (
-    <>
-      <header className="page-head"><div><h1 className="page-title">Orders</h1><p className="page-subtitle">Take orders for customers, watch table QR orders arrive and update the kitchen queue.</p></div></header>
-      <Suspense fallback={<p className="loading" role="status">Loading orders…</p>}><OrdersContent /></Suspense>
-    </>
-  );
+  return <Suspense fallback={<VStack gap={8}><PageHeader title="Orders" /><Spinner label="Loading orders" /></VStack>}><OrdersContent /></Suspense>;
 }

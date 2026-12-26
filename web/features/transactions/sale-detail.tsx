@@ -1,14 +1,29 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { ReceiptText } from "lucide-react";
+import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { call, type Claim, type Customer, type Sale } from "@/lib/api";
-import { Notice, PanelTitle, Status } from "@/components/loyalty/ui";
+import { Notice, Status } from "@/components/loyalty/ui";
 import { dateTime, interrupted, message, money, phoneNumber } from "@/components/loyalty/format";
+import s from "./receipt.module.css";
 
-export function SaleDetail({ sale, cafe, owner, recoveryClaim, onClose, onComplete }: {
-  sale: Sale; cafe: string; owner: boolean; recoveryClaim?: string; onClose: () => void; onComplete: (message: string) => void;
+function Line({ label, strong, children }: { label: string; strong?: boolean; children: React.ReactNode }) {
+  return (
+    <HStack gap={3} hAlign="between" vAlign="start">
+      <Text color="secondary">{label}</Text>
+      <StackItem size="fill"><Text display="block" justify="end" weight={strong ? "bold" : undefined} hasTabularNumbers>{children}</Text></StackItem>
+    </HStack>
+  );
+}
+
+export function SaleDetail({ sale, cafe, owner, recoveryClaim, onBusy, onClose, onComplete }: {
+  sale: Sale; cafe: string; owner: boolean; recoveryClaim?: string; onBusy: (busy: boolean) => void; onClose: () => void; onComplete: (message: string) => void;
 }) {
   const [mode, setMode] = useState<"reverse" | "correct" | "">(recoveryClaim ? "correct" : "");
   const [reason, setReason] = useState("");
@@ -17,6 +32,8 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onClose, onComple
   const [claim, setClaim] = useState<Claim | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
+  const phoneField = useRef<HTMLInputElement>(null);
   const lock = useRef(false);
   const token = useRef<{ payload: string; req: string } | null>(null);
   const [claimDraft, setClaimDraft] = useState<{ customer: string; req: string } | null>(null);
@@ -52,6 +69,7 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onClose, onComple
     if (lock.current) return;
     lock.current = true;
     setBusy(task);
+    onBusy(true);
     setError("");
     try {
       await action();
@@ -60,18 +78,23 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onClose, onComple
     } finally {
       lock.current = false;
       setBusy("");
+      onBusy(false);
     }
   }
 
   function find(event: FormEvent) {
     event.preventDefault();
     const number = phoneNumber(phone);
-    if (!number) return setError("Enter a valid 10-digit Indian mobile number.");
+    if (!number) {
+      setPhoneError("Enter a 10-digit Indian mobile number.");
+      phoneField.current?.focus();
+      return;
+    }
     setCustomer(null);
     void run("lookup", async () => {
       const match = await call<Customer | null>("cafe_find_loyalty_customer", { p_cafe: cafe, p_outlet: sale.o, p_phone: number });
-      if (!match) throw new Error("No loyalty account matches this mobile number.");
-      if (match.id === sale.customer) throw new Error("Choose a different customer from the one on the original receipt.");
+      if (!match) throw new Error("No customer has joined with this mobile number. Check the number.");
+      if (match.id === sale.customer) throw new Error("This customer is already on the receipt. Enter the correct customer’s number.");
       setCustomer(match);
     });
   }
@@ -103,53 +126,114 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onClose, onComple
     void run(mode, async () => {
       if (mode === "reverse") {
         await call<string>("cafe_reverse_loyalty_sale", { c: cafe, sale: sale.id, reason: reason.trim(), req });
-        onComplete(`Receipt ${sale.receipt} reversed. Transaction history shows the reversal.`);
+        onComplete(`Receipt ${sale.receipt} reversed. It stays in the list, marked Reversed.`);
       } else if (mode === "correct" && replacement) {
         await call<Sale>("cafe_correct", { c: cafe, sale: sale.id, reason: reason.trim(), req, customer: replacement, ...(claim?.status === "approved" ? { claim: claim.id } : {}) });
-        onComplete(`Receipt ${sale.receipt} reassigned. Transaction history shows the original and the corrected sale.`);
+        onComplete(`Receipt ${sale.receipt} moved to the correct customer. The list shows both the original and the corrected sale.`);
       }
     });
   }
 
-  return <section className="loyal-panel loyal-stack">
-    <PanelTitle icon={ReceiptText} title={`Receipt ${sale.receipt}`}>{sale.outlet} · {dateTime(sale.at)} (IST)</PanelTitle>
-    <div className="loyal-detail">
-      <dl><div><dt>Customer</dt><dd>{sale.name}</dd></div><div><dt>Paid subtotal</dt><dd>{money(sale.eligible)}</dd></div><div><dt>Earned</dt><dd>+{sale.earned} points</dd></div><div><dt>Redeemed</dt><dd>{sale.spent ? `${sale.spent} points · ${sale.item}` : "None"}</dd></div><div><dt>Recorded by</dt><dd>{sale.actor}</dd></div><div><dt>Status</dt><dd><Status status={sale.status} /></dd></div></dl>
-      {sale.reason && <p className="loyal-muted">Reason — {sale.reason}</p>}
-      {sale.reversed_at && <p className="loyal-muted">Reversal recorded {dateTime(sale.reversed_at)} (IST).</p>}
-      {owner && (sale.previous || sale.replacement) && <div className="loyal-actions">{sale.previous && <Link className="loyal-btn-alt" href={`/protected/transactions?sale=${sale.previous}`}>Original transaction</Link>}{sale.replacement && <Link className="loyal-btn-alt" href={`/protected/transactions?sale=${sale.replacement}`}>Corrected transaction</Link>}</div>}
-    </div>
-    {error && <Notice>{error} {error.includes("two-step") && <Link href="/auth/mfa">Verify sign-in</Link>}</Notice>}
-    <div className="loyal-actions">
-      {owner && sale.status === "completed" && !mode && <><button className="loyal-btn-alt" onClick={() => setMode("correct")}>Correct customer</button><button className="loyal-btn-danger" onClick={() => setMode("reverse")}>Reverse loyalty</button></>}
-      <button className="loyal-btn-alt" disabled={Boolean(busy)} onClick={onClose}>Close details</button>
-    </div>
-    {owner && sale.status === "completed" && mode && <div className="loyal-detail">
-      <h3>{mode === "reverse" ? "Reverse loyalty on this receipt" : "Reassign this receipt to the correct customer"}</h3>
-      <p className="loyal-muted">{mode === "reverse" ? "Review the original POS receipt first. This updates the loyalty ledger and preserves the recorded receipt." : "The original transaction stays in history. Redeemed sales need a fresh approval from the replacement customer."}</p>
-      {mode === "correct" && !recoveryClaim && <form method="post" className="loyal-search" onSubmit={find}>
-        <label className="loyal-field">Replacement customer mobile<input type="tel" className="loyal-input" value={phone} onChange={(event) => { setPhone(event.target.value); setCustomer(null); }} required disabled={Boolean(busy) || selectionLocked} /></label>
-        <button className="loyal-btn-alt" disabled={Boolean(busy) || selectionLocked}>{busy === "lookup" ? "Searching…" : "Find customer"}</button>
-      </form>}
-      {mode === "correct" && (customer || claim) && <p><strong>{claim?.name ?? customer?.name}</strong>{customer && <> · Mobile ending {customer.last4}</>}</p>}
-      {mode === "correct" && customer && sale.spent > 0 && !claim && <div className="loyal-actions">
-        {customer.linked ? <button className="loyal-btn-alt" disabled={Boolean(busy)} onClick={requestApproval}>{busy === "request" ? "Requesting…" : claimDraft ? "Retry same approval request" : "Request new approval"}</button> : <Notice tone="info">The replacement customer needs to link their portal before approving this reward.</Notice>}
-      </div>}
-      {mode === "correct" && claim && <div className="loyal-actions">
-        <Status status={claim.status} />
-        {claim.status === "requested" && <>
-          <span className="loyal-muted">Expires {dateTime(claim.expires)} (IST)</span>
-          <button className="loyal-btn-alt" disabled={Boolean(busy)} onClick={() => void run("cancel", async () => setClaim(await call<Claim>("cafe_claim", { claim: claim.id, op: "cancel" })))}>Cancel approval</button>
-        </>}
-        {!recoveryClaim && !["requested", "approved"].includes(claim.status) && <button className="loyal-btn-alt" onClick={() => { setClaim(null); setClaimDraft(null); }}>Choose again</button>}
-      </div>}
-      <form method="post" className="loyal-form" onSubmit={submit}>
-        <label className="loyal-field">Reason<textarea required className="loyal-input" maxLength={240} value={reason} onChange={(event) => setReason(event.target.value)} disabled={Boolean(busy)} /></label>
-        <div className="loyal-actions">
-          <button className={mode === "reverse" ? "loyal-btn-danger" : "loyal-btn"} disabled={Boolean(busy) || !reason.trim() || (mode === "correct" && (!replacement || (sale.spent > 0 && claim?.status !== "approved")))}>{busy === mode ? "Saving…" : mode === "reverse" ? "Confirm reversal" : "Save correction"}</button>
-          {!selectionLocked && !recoveryClaim && <button type="button" className="loyal-btn-alt" disabled={Boolean(busy)} onClick={() => { setMode(""); setCustomer(null); setPhone(""); setReason(""); }}>Cancel</button>}
-        </div>
-      </form>
-    </div>}
-  </section>;
+  const open = owner && sale.status === "completed";
+  const working = Boolean(busy);
+  const problem = error && <Notice>{error} {error.includes("two-step") && <Link href="/auth/mfa">Verify sign-in</Link>}</Notice>;
+  const ready = Boolean(reason.trim()) && (mode !== "correct" || Boolean(replacement && (!sale.spent || claim?.status === "approved")));
+
+  return (
+    <VStack gap={6}>
+      <div className={s.tray}><div className={s.shadow}>
+        <VStack gap={4} className={s.paper}>
+          <VStack gap={1} hAlign="center">
+            <Text weight="semibold">{sale.outlet}</Text>
+            <Heading level={2} justify="center" wordBreak="break-word">Receipt {sale.receipt}</Heading>
+            <Text color="secondary" justify="center">{dateTime(sale.at)} (IST)</Text>
+            <Status status={sale.status} />
+          </VStack>
+          <div className={s.rule} />
+          <VStack gap={2}>
+            <Line label="Customer">{sale.name}</Line>
+            <Line label="Recorded by">{sale.actor}</Line>
+          </VStack>
+          <div className={s.rule} />
+          <VStack gap={2}>
+            <Line label="Paid subtotal" strong>{money(sale.eligible)}</Line>
+            <Line label="Points earned" strong>+{sale.earned.toLocaleString("en-IN")}</Line>
+            {sale.spent > 0 && <Line label={`Points used for ${sale.item}`} strong>−{sale.spent.toLocaleString("en-IN")}</Line>}
+          </VStack>
+          {(sale.reversed_at || sale.reason) && <>
+            <div className={s.rule} />
+            <VStack gap={2}>
+              {sale.reversed_at && <Line label="Reversed">{dateTime(sale.reversed_at)} (IST)</Line>}
+              {sale.reason && <Line label="Reason">{sale.reason}</Line>}
+            </VStack>
+          </>}
+        </VStack>
+      </div></div>
+      {owner && (sale.previous || sale.replacement) && (
+        <HStack gap={4} wrap="wrap">
+          {sale.previous && <Link href={`/protected/transactions?sale=${sale.previous}`}>See the original sale</Link>}
+          {sale.replacement && <Link href={`/protected/transactions?sale=${sale.replacement}`}>See the corrected sale</Link>}
+        </HStack>
+      )}
+      {!mode && problem}
+      {!mode && (
+        <HStack gap={2} wrap="wrap">
+          {open && <><Button label="Change customer" onClick={() => setMode("correct")} /><Button variant="destructive" label="Reverse points" onClick={() => setMode("reverse")} /></>}
+          <Button variant="ghost" label="Close" isDisabled={working} onClick={onClose} />
+        </HStack>
+      )}
+      {open && mode && (
+        <>
+          <Divider />
+          <VStack gap={1}>
+            <Heading level={3}>{mode === "reverse" ? "Reverse the points on this receipt" : "Move this receipt to the correct customer"}</Heading>
+            <Text as="p" color="secondary">{mode === "reverse" ? "Check the original POS receipt first. This changes the loyalty points only, and the receipt stays in the history." : sale.spent > 0 ? "The original sale stays in the history. This sale used a reward, so the correct customer has to approve it again." : "The original sale stays in the history."}</Text>
+          </VStack>
+          {mode === "correct" && !recoveryClaim && (
+            <form method="post" noValidate onSubmit={find}>
+              <VStack gap={3} hAlign="start">
+                <TextInput
+                  ref={phoneField} label="Correct customer’s mobile number" width="100%" isRequired type="tel" inputMode="tel" autoComplete="off" value={phone}
+                  isDisabled={working || selectionLocked} status={phoneError ? { type: "error", message: phoneError } : undefined}
+                  onChange={(value) => { setPhone(value); setPhoneError(""); setCustomer(null); }}
+                />
+                <Button type="submit" label="Find customer" isLoading={busy === "lookup"} isDisabled={selectionLocked || (working && busy !== "lookup")} />
+              </VStack>
+            </form>
+          )}
+          {mode === "correct" && (customer || claim) && (
+            <VStack gap={0.5}>
+              <Text weight="semibold">{claim?.name ?? customer?.name}</Text>
+              {customer && <Text color="secondary">Mobile ending {customer.last4}</Text>}
+            </VStack>
+          )}
+          {mode === "correct" && customer && sale.spent > 0 && !claim && (customer.linked
+            ? <HStack><Button label={claimDraft && !working ? "Retry same approval request" : "Request customer approval"} isLoading={busy === "request"} isDisabled={working && busy !== "request"} onClick={requestApproval} /></HStack>
+            : <Notice tone="info">This customer has to link their account before they can approve the reward.</Notice>)}
+          {mode === "correct" && claim && (
+            <HStack gap={3} vAlign="center" wrap="wrap">
+              <Status status={claim.status} />
+              {claim.status === "requested" && <>
+                <Text color="secondary">Expires {dateTime(claim.expires)} (IST)</Text>
+                <Button size="sm" label="Cancel request" isDisabled={working} onClick={() => void run("cancel", async () => setClaim(await call<Claim>("cafe_claim", { claim: claim.id, op: "cancel" })))} />
+              </>}
+              {!recoveryClaim && !["requested", "approved"].includes(claim.status) && <Button size="sm" label="Choose again" onClick={() => { setClaim(null); setClaimDraft(null); }} />}
+            </HStack>
+          )}
+          <form method="post" noValidate onSubmit={submit}>
+            <VStack gap={4}>
+              <TextArea label="Reason" width="100%" isRequired rows={3} htmlMaxLength={240} value={reason} isDisabled={working} onChange={(value) => setReason(value.slice(0, 240))} />
+              {problem}
+              <HStack gap={2} wrap="wrap">
+                <Button type="submit" variant={mode === "reverse" ? "destructive" : "primary"} label={mode === "reverse" ? "Confirm reversal" : "Save correction"} isLoading={busy === mode} isDisabled={busy !== mode && (working || !ready)} />
+                {selectionLocked || recoveryClaim
+                  ? <Button label="Close" isDisabled={working} onClick={onClose} />
+                  : <Button label="Keep as it is" isDisabled={working} onClick={() => { setMode(""); setCustomer(null); setPhone(""); setPhoneError(""); setReason(""); setError(""); }} />}
+              </HStack>
+            </VStack>
+          </form>
+        </>
+      )}
+    </VStack>
+  );
 }

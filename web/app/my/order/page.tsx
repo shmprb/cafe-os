@@ -1,26 +1,24 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { TableOrderPage } from "@/features/orders/table-order";
-import { FlowHeader, Notice } from "@/components/loyalty/ui";
+import { Button } from "@astryxdesign/core/Button";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { PageHeader } from "@/components/layout/page";
+import { TableFrame, TableOrderPage } from "@/features/orders/table-order";
+import { Notice } from "@/components/loyalty/ui";
 import type { TableOrder } from "@/lib/api";
 
 export const metadata = { title: "Order at your table" };
 
-function OrderMessage({ title, message }: { title: string; message: string }) {
-  return (
-    <div className="loyal-view order-page">
-      <FlowHeader title={title} description="Table ordering">
-        <Link className="loyal-btn-alt" href="/my">My loyalty</Link>
-      </FlowHeader>
+function OrderMessage({ message, unlinked = false }: { message: string; unlinked?: boolean }) {
+  return <TableFrame>
+    <VStack gap={4} maxWidth={640}>
+      <PageHeader title="Order at your table" />
       <Notice>{message}</Notice>
-      <div className="row">
-        <Link className="loyal-btn-alt" href="/my/account">My account</Link>
-        <Link className="loyal-btn-alt" href="/my/link">Link a café</Link>
-      </div>
-    </div>
-  );
+      <HStack><Button variant={unlinked ? "primary" : "secondary"} label={unlinked ? "Enter invitation code" : "Go to my points"} href={unlinked ? "/my/link" : "/my"} /></HStack>
+    </VStack>
+  </TableFrame>;
 }
 
 async function TableOrderContent({ query }: { query: Promise<{ t?: string }> }) {
@@ -32,16 +30,17 @@ async function TableOrderContent({ query }: { query: Promise<{ t?: string }> }) 
     redirect("/auth/login?area=customer&next=" + encodeURIComponent("/my/order" + (token ? "?t=" + token : "")));
   }
   if (!/^[0-9a-f]{32}$/.test(token)) {
-    return <OrderMessage title="Order at your table" message="This table QR is unavailable. Ask café staff for a new table link." />;
+    return <OrderMessage message="This table QR is unavailable. Ask staff for a new table link." />;
   }
   const { data, error } = await db.rpc("cafe_order_table", { p_token: token });
   if (error || !data) {
     const message = error?.message ?? "This table QR is unavailable.";
-    return <OrderMessage title="Order at your table" message={message.includes("Link a verified") ? "Your account is not linked to this café yet. Ask café staff for an invitation code, then open Account to link it." : message} />;
+    if (message.includes("Link a verified")) return <OrderMessage unlinked message="Your account is not linked to this restaurant yet. Ask staff for an invitation code, link it, then scan the table QR again." />;
+    return <OrderMessage message={message} />;
   }
   return <TableOrderPage token={token} initial={data as TableOrder} />;
 }
 
 export default function Page({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
-  return <Suspense fallback={<p className="loyal-portal-frame loyal-portal-body" role="status">Loading table ordering…</p>}><TableOrderContent query={searchParams} /></Suspense>;
+  return <Suspense fallback={<TableFrame><Spinner label="Loading the menu" /></TableFrame>}><TableOrderContent query={searchParams} /></Suspense>;
 }

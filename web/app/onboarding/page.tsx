@@ -1,13 +1,12 @@
 import { Suspense } from "react";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { redirect } from "next/navigation";
-import Link from "next/link";
-import { Brand } from "@/components/layout/brand";
+import { AuthFrame } from "@/components/auth/frame";
 import { SignOut } from "@/components/layout/sign-out";
 import { Setup } from "@/features/onboarding/setup";
 import { loadWorkspace } from "@/lib/workspace";
-import "./setup.css";
 
-export const metadata = { title: "Get started" };
+export const metadata = { title: "Set up" };
 
 async function Onboarding({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
   const [workspace, { kind }] = await Promise.all([loadWorkspace(), searchParams]);
@@ -17,9 +16,8 @@ async function Onboarding({ searchParams }: { searchParams: Promise<{ kind?: str
 
 export default function Page({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
   return (
-    <>
-      <header className="setup-top"><Link href="/"><Brand /></Link><SignOut /></header>
-      <main className="setup-main"><Suspense fallback={<p className="loading" role="status">Loading setup…</p>}><Onboarding searchParams={searchParams} /></Suspense></main>
-    </>
+    <AuthFrame actions={<SignOut />}>
+      <Suspense fallback={<Spinner label="Opening setup…" />}><Onboarding searchParams={searchParams} /></Suspense>
+    </AuthFrame>
   );
 }

@@ -3,8 +3,9 @@
   "focus": "super-admin-foundation",
   "nextSteps": [
     "Review the separate founder site at http://founder.localhost:3341/ and customer site at http://127.0.0.1:3331/. See docs/super-admin.md. Plan hosted identity separation, recovery and directory timing tests before rollout. Review Phase 2 separately.",
+    "Review the restyled screens in docs/design.md on a physical phone and in Safari, then run the full gate before saving them to a release.",
     "Scan printed QR samples from a physical phone on a reachable test site and record the results. See docs/marketing.md. Keep provider delivery disabled until approved templates, sender mapping, recipient permissions and delivery reports are verified.",
-    "Rehearse Motherboard sign-in and business review in docs/commerce.md with fictional accounts. Confirm pricing and payment policy before enabling any live billing.",
+    "Rehearse Maître sign-in and business review in docs/commerce.md with fictional accounts. Confirm pricing and payment policy before enabling any live billing.",
     "Rerun the complete post-fix local audit and founder/recovery rehearsal before a local release decision.",
     "Use docs/pilot-readiness.md for hosted staging, email delivery and privacy sign-off.",
     "Rehearse the café workflow with its actual POS before a live pilot."

@@ -1,0 +1,17 @@
+/* Kitchen tickets on a silver rail. Controls, type and colour come from Astryx. */
+.rail {
+  height: var(--spacing-2); border-radius: var(--radius-full, 99px);
+  background: linear-gradient(var(--color-background-surface), var(--color-border-emphasized) 45%, var(--color-icon-secondary));
+}
+.hung { margin-top: calc(var(--spacing-3) * -1); }
+.ticket { position: relative; padding-top: var(--spacing-3); filter: drop-shadow(0 2px 3px var(--color-shadow)); }
+.clip {
+  position: absolute; z-index: 1; top: 0; left: 50%; width: var(--spacing-8); height: var(--spacing-5); translate: -50% 0; border-radius: 3px;
+  background: linear-gradient(90deg, var(--color-icon-secondary), var(--color-background-surface) 45%, var(--color-icon-secondary));
+}
+/* The lower edge is torn: a row of small teeth cut out of the paper. */
+.paper {
+  --tooth: 10px; padding: var(--spacing-5) var(--spacing-3) calc(var(--spacing-3) + var(--tooth)); background: var(--color-background-surface);
+  mask: conic-gradient(from -45deg at bottom, transparent, #000 1deg 89deg, transparent 90deg) 50% / var(--tooth) 100%;
+}
+.rule { border-top: 1px dashed var(--color-icon-secondary); }

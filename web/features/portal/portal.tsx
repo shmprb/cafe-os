@@ -1,26 +1,47 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Coffee, Gift, House, KeyRound, ReceiptText, ShieldCheck, UserRound, WalletCards } from "lucide-react";
+import { Gift, House, ReceiptText, UserRound } from "lucide-react";
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Grid } from "@astryxdesign/core/Grid";
+import { Icon } from "@astryxdesign/core/Icon";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { Pagination } from "@astryxdesign/core/Pagination";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Table, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { TopNavItem } from "@astryxdesign/core/TopNav";
+import { PageHeader, PageSection } from "@/components/layout/page";
 import { SignOut } from "@/components/layout/sign-out";
 import { ApiError, call, type Claim, type Customer, type Reward, type Sale, type Workspace } from "@/lib/api";
-import { Balances, Empty, FlowHeader, Notice, PanelTitle, RewardCopy, Status } from "@/components/loyalty/ui";
+import { Notice } from "@/components/loyalty/ui";
 import { dateTime, message, money } from "@/components/loyalty/format";
-import { Pager, SalesTable } from "@/components/loyalty/sales";
-import { Club } from "@/features/marketing/club";
+import { cardLook, LoyaltyCard, Points, useProblems } from "@/features/marketing/shared";
+import { Dome } from "@/components/layout/brand";
+import { Feedback, Preferences, Referral, useClub, Vouchers } from "@/features/marketing/club";
+import { ApprovalRequest, ApprovedReward } from "./approval";
+import { PortalFrame } from "./frame";
 
 export type PortalView = "home" | "rewards" | "history" | "account" | "link";
 type Cafe = { id: string; name: string };
 type PortalData = { customer: Customer; rewards: Reward[]; rate: number; claims: Claim[] };
 
 const navigation = [
-  { key: "home", title: "Overview", icon: House },
+  { key: "home", title: "Home", icon: House },
   { key: "rewards", title: "Rewards", icon: Gift },
   { key: "history", title: "History", icon: ReceiptText },
   { key: "account", title: "Account", icon: UserRound },
 ] as const;
+
+const points = (value: number) => `${value.toLocaleString("en-IN")} ${value === 1 ? "point" : "points"}`;
 
 function path(view: PortalView, cafe?: string) {
   const base = view === "home" ? "/my" : `/my/${view}`;
@@ -33,13 +54,17 @@ export function Portal({ view, cafe, workspace, source }: { view: PortalView; ca
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [failed, setFailed] = useState("");
+  const [agreed, setAgreed] = useState("");
   const [code, setCode] = useState("");
   const [withdrawn, setWithdrawn] = useState(false);
+  const { keep, passes, status, clear } = useProblems<"code">();
   const actionLock = useRef(false);
   const version = useRef(0);
   const pendingClaims = useRef(new Set<string>());
   const pendingCafe = useRef<string | undefined>(undefined);
   const cafeId = cafe?.id;
+  const club = useClub((view === "home" || view === "account") ? cafeId : undefined);
 
   useEffect(() => {
     if (!cafeId || view === "link" || withdrawn) return;
@@ -59,7 +84,7 @@ export function Portal({ view, cafe, workspace, source }: { view: PortalView; ca
           pendingClaims.current = nextPending;
           setData(portal);
           setError("");
-          if (vanished) setFeedback("A pending reward request is no longer active. Ask café staff if you still want the reward.");
+          if (vanished) setFeedback("The reward request is no longer open. Ask staff if you still want the reward.");
         }
       } catch (failure) {
         if (!stopped && request === version.current && !actionLock.current) {
@@ -79,9 +104,11 @@ export function Portal({ view, cafe, workspace, source }: { view: PortalView; ca
     version.current += 1;
     setBusy(task);
     setFeedback("");
+    setFailed("");
     try {
       await action();
     } catch (failure) {
+      setFailed(task);
       setFeedback(message(failure));
     } finally {
       actionLock.current = false;
@@ -92,10 +119,8 @@ export function Portal({ view, cafe, workspace, source }: { view: PortalView; ca
   function linkCustomer(event: FormEvent) {
     event.preventDefault();
     const normalized = code.trim().toLowerCase();
-    if (!/^(?:[0-9a-f]{32}|[0-9a-f]{64})$/.test(normalized)) {
-      setFeedback("Enter the full one-time code from your café.");
-      return;
-    }
+    setFeedback("");
+    if (!passes(/^(?:[0-9a-f]{32}|[0-9a-f]{64})$/.test(normalized) ? {} : { code: "The invitation code has 32 or 64 letters and digits. Enter all of it." })) return;
     void run("link", async () => {
       const id = await call<string>("cafe_link_customer", { code: normalized });
       const carry=new URLSearchParams();
@@ -107,7 +132,7 @@ export function Portal({ view, cafe, workspace, source }: { view: PortalView; ca
   }
 
   function decide(claim: Claim, op: "approve" | "decline") {
-    void run(claim.id, async () => {
+    void run(`${claim.id}:${op}`, async () => {
       let response: Claim;
       try {
         response = await call<Claim>("cafe_claim", { claim: claim.id, op });
@@ -115,92 +140,153 @@ export function Portal({ view, cafe, workspace, source }: { view: PortalView; ca
         if (op === "approve" && failure instanceof ApiError && failure.code === "QUOTE_CHANGED") {
           pendingClaims.current.delete(claim.id);
           setData((current) => current ? { ...current, claims: current.claims.filter((record) => record.id !== claim.id) } : current);
-          setFeedback("This reward request is no longer valid because the café's rules changed. Ask café staff to start a new request.");
+          setFeedback("This reward request is no longer valid because the restaurant's rules changed. Ask staff to start a new request.");
           return;
         }
         throw failure;
       }
       if (response.status !== "requested") pendingClaims.current.delete(claim.id);
       setData((current) => current ? { ...current, claims: current.claims.map((record) => record.id === response.id ? response : record) } : current);
+      if (response.status === "approved") setAgreed(response.id);
       const expected = op === "approve" ? "approved" : "declined";
       setFeedback(response.status === expected
-        ? (op === "approve" ? "Reward approved. Let the café know at the counter." : "Reward declined.")
+        ? (op === "approve" ? "" : "Reward declined. Your points stay with you.")
         : response.status === "cancelled"
-          ? "This reward request is no longer valid because the café's rules changed. Ask café staff to start a new request."
+          ? "This reward request is no longer valid because the restaurant's rules changed. Ask staff to start a new request."
           : response.status === "expired"
-            ? "This reward request expired. Ask café staff if you still want the reward."
+            ? "This reward request expired. Ask staff if you still want the reward."
             : `This request is ${response.status}.`);
     });
   }
 
-  return <div className="loyal-view">
-    <header className="loyal-portal-head"><div className="loyal-portal-frame loyal-portal-bar">
-      <Link href={path("home", cafeId)} className="loyal-portal-brand"><span className="loyal-icon"><Coffee size={22} /></span>Motherboard</Link>
-      <nav className="loyal-portal-nav" aria-label="Customer portal">{navigation.map(({ key, title, icon: Icon }) =>
-        <Link key={key} href={path(key, cafeId)} aria-current={view === key ? "page" : undefined}><Icon size={16} aria-hidden="true" />{title}</Link>)}</nav>
-    </div></header>
-    <main className="loyal-portal-frame loyal-portal-body">
-      <FlowHeader title={view === "home" ? "Your loyalty" : view === "link" ? "Link a café" : view === "account" ? "Your account" : view === "history" ? "Points history" : "Rewards"} description={{
-        home: "Check your points and approve a reward at the counter.",
-        link: "Use the one-time invitation code your café gave you in person.",
-        account: "Manage your linked loyalty and send privacy requests to your café.",
-        history: "See how you earned and redeemed points.",
-        rewards: "See which free items you can claim on your next visit.",
-      }[view]}>
-        {cafe && view !== "link" && <label className="loyal-field">Café<select className="loyal-input" value={cafe.id} onChange={(event) => router.replace(path(view, event.target.value))}>{workspace.links.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-      </FlowHeader>
-      {view === "link" ? <section className="loyal-panel loyal-stack">
-        <PanelTitle icon={KeyRound} title="Invitation code">Signed in as {workspace.email}. Use the email you gave the café. Codes expire after 15 minutes. If your code fails, check the email address and ask café staff for a fresh code.</PanelTitle>
-        {feedback && <Notice>{feedback}</Notice>}
-        <form method="post" className="loyal-form" onSubmit={linkCustomer}>
-          <label className="loyal-field">One-time invitation code<input name="code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} className="loyal-input" value={code} onChange={(event) => setCode(event.target.value)} required maxLength={64} disabled={Boolean(busy)} /></label>
-          <div className="loyal-actions"><button className="loyal-btn" disabled={Boolean(busy)}>{busy ? "Linking…" : "Link my loyalty"}<ArrowRight size={16} /></button><Link href={path("account", cafeId)} className="loyal-btn-alt">Account settings</Link></div>
-        </form>
-      </section> : <div className="loyal-stack">
-        {error && <Notice>{error}</Notice>}
-        {feedback && <Notice tone="info">{feedback}</Notice>}
-        {data?.claims.filter((claim) => claim.status === "requested" || claim.status === "approved").map((claim) => <section className="loyal-panel loyal-form" key={claim.id}>
-          <div className="loyal-actions"><Status status={claim.status} /></div>
-          <PanelTitle icon={Gift} title={claim.original ? "Approve a reward correction" : "Approve a reward"}>{claim.outlet} requested {claim.item} for {claim.cost} points on a {money(claim.amount)} paid subtotal.</PanelTitle>
-          {claim.status === "requested" ? <>
-            <p className="loyal-muted">Expires {dateTime(claim.expires)} (IST). Approve only if you recognize this purchase.</p>
-            <div className="loyal-actions"><button className="loyal-btn" disabled={Boolean(busy)} onClick={() => decide(claim, "approve")}>{busy === claim.id ? "Working…" : "Approve reward"}</button><button className="loyal-btn-alt" disabled={Boolean(busy)} onClick={() => decide(claim, "decline")}>Decline</button></div>
-          </> : <Notice tone="good">Approved. Café staff can now complete your reward.</Notice>}
-        </section>)}
-        {!cafe && view !== "account" && <Empty icon={KeyRound} title="Link your first café" description="Ask café staff for an invitation code to see your points and rewards here." href="/my/link" action="Enter invitation code" />}
-        {cafe && !data && !error && view !== "account" && <p role="status" className="loyal-muted">Loading your points…</p>}
-        {data && cafe && view === "home" && <div className="loyal-layout">
-          <section className="loyal-panel loyal-summary">
-            <PanelTitle icon={WalletCards} title={cafe.name}>{data.customer.name} · {data.rate} points per ₹100 paid</PanelTitle>
-            <p className="loyal-big">{data.customer.available.toLocaleString("en-IN")}<span>available points</span></p>
-            <p className="loyal-muted">Use points at any {cafe.name} outlet.</p>
-            <Balances balance={data.customer} />
-          </section>
-          <section className="loyal-panel loyal-form"><PanelTitle icon={Gift} title="Your next reward">New points are available the next day in India. Reserved points are held for an approved reward.</PanelTitle><div><Link className="loyal-btn" href={path("rewards", cafe.id)}>Browse rewards <ArrowRight size={17} /></Link></div></section>
-        </div>}
-        {data && cafe && view==="home" && <Club cafe={cafe} member={data.customer.name} points={data.customer.available} invite={source.invite} focus={source.focus}/>}
-        {data && view === "rewards" && (data.rewards.length ? <section className="loyal-panel loyal-stack">
-          <PanelTitle icon={Gift} title="Free items">{data.customer.available} points available. Ask the café to start a reward at checkout.</PanelTitle>
-          <ul className="loyal-rewards">{data.rewards.filter((reward) => reward.active).map((reward) => <li key={reward.version} className="loyal-reward"><div><RewardCopy reward={reward} /></div><em>{reward.cost} pts</em></li>)}</ul>
-        </section> : <Empty icon={Gift} title="No rewards on offer" description="Check back after your café adds a reward." />)}
-        {cafe && view === "history" && <MySales cafe={cafe.id} />}
-        {view === "account" && <div className="loyal-layout">
-          <section className="loyal-panel loyal-form">
-            <PanelTitle icon={UserRound} title="Signed-in email">{workspace.email}</PanelTitle>
-            <div className="loyal-actions"><Link className="loyal-btn-alt" href={path("link", cafeId)}>Link another café</Link><SignOut customer className="loyal-btn-alt" /></div>
-          </section>
-          <section className="loyal-panel loyal-form">
-            <PanelTitle icon={ShieldCheck} title="Help and privacy">{cafe ? `Ask ${cafe.name} for help with points, a missing purchase, or your personal data.` : "Link a café to send a request about your loyalty data."}</PanelTitle>
-            {cafe && <PrivacyForm cafe={cafe.id} unavailable={withdrawn} onWithdraw={() => { setData(null); setError(""); setWithdrawn(true); }} />}
-          </section>
-        </div>}
-      </div>}
-    </main>
-    <footer className="loyal-portal-footer"><div className="loyal-portal-frame">Motherboard · Café loyalty portal</div></footer>
-  </div>;
+  const open = data?.claims.filter((claim) => claim.status === "requested" || claim.status === "approved") ?? [];
+  const request = open.find((claim) => claim.status === "requested");
+  const loading = cafe && !data && !error && (view === "home" || view === "rewards");
+
+  return <PortalFrame
+    home={path("home", cafeId)}
+    navigation={navigation.map(({ key, title, icon }) => <TopNavItem key={key} label={title} icon={<Icon icon={icon} color="inherit" />} href={path(key, cafeId)} isSelected={view === key} />)}
+    controls={view !== "link" && workspace.links.length > 1 && cafe && <Selector label="Restaurant" isLabelHidden width={176} value={cafe.id} options={workspace.links.map((item) => ({ value: item.id, label: item.name }))} onChange={(id) => id && router.replace(path(view, id))} />}
+  >
+    {view !== "link" && request && <ApprovalRequest key={request.id} claim={request} busy={busy} problem={failed.startsWith(request.id) ? feedback : ""} onDecide={decide} />}
+    {view === "link" ? <VStack as="section" gap={6} maxWidth={480}>
+      <PageHeader title="Link a restaurant" description="Ask staff for an invitation code. It works once and expires after 15 minutes." />
+      <form method="post" onSubmit={linkCustomer} noValidate>
+        <VStack gap={4}>
+          {feedback && <Notice>{feedback}</Notice>}
+          <TextInput ref={keep("code")} label="Invitation code" isRequired htmlName="code" autoComplete="one-time-code" autoCapitalize="none" hasSpellCheck={false} width="100%" value={code} status={status("code")} onChange={(value) => { clear(); setCode(value.slice(0, 64)); }} isDisabled={Boolean(busy)} />
+          <Text as="p" color="secondary">You are signed in as {workspace.email}. The restaurant must have this email address for you. If the code fails, check the address with staff and ask for a new code.</Text>
+          <HStack gap={2} wrap="wrap"><Button type="submit" variant="primary" label="Link restaurant" isLoading={Boolean(busy)} /><Button label="Account" href={path("account", cafeId)} /></HStack>
+        </VStack>
+      </form>
+    </VStack> : <VStack gap={6}>
+      {view !== "home" && <PageHeader title={view === "rewards" ? "Rewards" : view === "history" ? "Points history" : "Account"} />}
+      {open.filter((claim) => claim.status === "approved").map((claim) => <ApprovedReward key={claim.id} claim={claim} fresh={agreed === claim.id} />)}
+      {error && <Notice>{error}</Notice>}
+      {feedback && !(request && failed.startsWith(request.id)) && <Notice tone="info">{feedback}</Notice>}
+      {!cafe && view !== "account" && <EmptyState icon={<Dome size={56} />} headingLevel={view === "home" ? 1 : 2} title="No restaurant linked yet" description="Your points and rewards appear here after you link a restaurant. Ask its staff for an invitation code." actions={<Button variant="primary" label="Enter invitation code" href="/my/link" />} />}
+      {loading && <Spinner label="Loading your points" />}
+      {data && cafe && view === "home" && (club.profile || club.failed ? <Home cafe={cafe} data={data} club={club} source={source} /> : <Spinner label="Loading your points" />)}
+      {data && view === "rewards" && <Rewards data={data} />}
+      {cafe && view === "history" && <>
+        {data && <Balance customer={data.customer} />}
+        <Statement cafe={cafe.id} />
+      </>}
+      {view === "account" && <Grid columns={{ minWidth: 320, max: 2 }} gap={8}>
+        {cafe && !withdrawn && (club.failed ? <Notice>{club.failed}</Notice> : club.profile ? <Preferences club={club} cafe={cafe.name} /> : <Spinner label="Loading your preferences" />)}
+        <VStack gap={8}>
+          <PageSection title="Your data and points" description={cafe ? `Requests go to ${cafe.name}. For a missing purchase or wrong points, ask its staff.` : "Link a restaurant to send it a request about your data."}>
+            {cafe && <PrivacyForm cafe={cafe.id} name={cafe.name} unavailable={withdrawn} onWithdraw={() => { setData(null); setError(""); setWithdrawn(true); }} />}
+          </PageSection>
+          <PageSection title="Signed in as">
+            <Text wordBreak="break-word">{workspace.email}</Text>
+            <HStack gap={2} wrap="wrap"><Button label={cafe ? "Link another restaurant" : "Link a restaurant"} href={path("link", cafeId)} /><SignOut customer /></HStack>
+          </PageSection>
+        </VStack>
+      </Grid>}
+    </VStack>}
+  </PortalFrame>;
 }
 
-function MySales({ cafe }: { cafe: string }) {
+function Home({ cafe, data, club, source }: { cafe: Cafe; data: PortalData; club: ReturnType<typeof useClub>; source: { invite?: string; focus?: string } }) {
+  const { customer, rate } = data;
+  const rewards = data.rewards.filter((reward) => reward.active).sort((a, b) => a.cost - b.cost);
+  const ready = rewards.filter((reward) => reward.cost <= customer.available);
+  const next = rewards.find((reward) => reward.cost > customer.available);
+  return <Grid columns={{ minWidth: 320, max: 2 }} gap={8}>
+    <VStack gap={6}>
+      <LoyaltyCard level={1} name={cafe.name} brand={cardLook(club.profile?.brand)} member={customer.name} points={customer.available} goal={next} passed={[...new Set(ready.map((reward) => reward.cost))]} status={ready.length ? "Enough for every reward" : ""} />
+      <HStack gap={3} vAlign="center" wrap="wrap"><Button label="See rewards" href={path("rewards", cafe.id)} /><Text>{ready.length ? `${ready.length} you can have now` : rewards.length ? "None in reach yet" : "None on offer yet"}</Text></HStack>
+      <Held customer={customer} />
+      <Text as="p" color="secondary">You earn {points(rate)} for every ₹100 paid. Points from today’s bills can be used from tomorrow, at any {cafe.name} outlet.</Text>
+      <Vouchers club={club} />
+    </VStack>
+    <VStack gap={8}>
+      {club.failed && <Notice>{club.failed}</Notice>}
+      {club.profile && source.invite && <Referral club={club} invite={source.invite} />}
+      {club.profile && <Feedback club={club} focus={!source.invite && source.focus === "feedback"} />}
+      {club.profile && !source.invite && <Referral club={club} />}
+    </VStack>
+  </Grid>;
+}
+
+function Held({ customer }: { customer: Customer }) {
+  if (!customer.reserved && !customer.pending) return null;
+  return <VStack gap={1}>
+    {customer.pending > 0 && <Text as="p"><Text weight="semibold">{customer.pending.toLocaleString("en-IN")} pending.</Text> You can use these tomorrow.</Text>}
+    {customer.reserved > 0 && <Text as="p"><Text weight="semibold">{customer.reserved.toLocaleString("en-IN")} held.</Text> Set aside for an approved reward.</Text>}
+  </VStack>;
+}
+
+function Balance({ customer }: { customer: Customer }) {
+  return <VStack gap={2}>
+    <HStack gap={2} vAlign="end"><Text type="display-1"><Points value={customer.available} /></Text><Text>{customer.available === 1 ? "point" : "points"} to use now</Text></HStack>
+    <Held customer={customer} />
+  </VStack>;
+}
+
+function Rewards({ data }: { data: PortalData }) {
+  const have = data.customer.available;
+  const rewards = data.rewards.filter((reward) => reward.active).sort((a, b) => a.cost - b.cost);
+  const ready = rewards.filter((reward) => reward.cost <= have);
+  const short = rewards.filter((reward) => reward.cost > have);
+  return <VStack gap={8} maxWidth={720}>
+    <Balance customer={data.customer} />
+    {!rewards.length && <EmptyState icon={<Dome size={56} />} headingLevel={2} title="No rewards on offer" description="They appear here when the restaurant adds one." />}
+    {ready.length > 0 && <PageSection title="You can have now" description="Tell staff which one you want before you pay. You approve it here.">
+      <List hasDividers edge="flush">{ready.map((reward) => <RewardRow key={reward.version} reward={reward} />)}</List>
+    </PageSection>}
+    {short.length > 0 && <PageSection title={ready.length ? "Next" : "Collect points for"}>
+      <List hasDividers edge="flush">{short.map((reward) => <RewardRow key={reward.version} reward={reward} have={have} />)}</List>
+    </PageSection>}
+  </VStack>;
+}
+
+function RewardRow({ reward, have }: { reward: Reward; have?: number }) {
+  return <ListItem
+    label={<HStack gap={4} vAlign="start"><StackItem size="fill"><Text weight="semibold">{reward.item}</Text></StackItem><Text weight="semibold" textWrap="nowrap" hasTabularNumbers>{points(reward.cost)}</Text></HStack>}
+    description={<VStack gap={2}>
+      <Text color="secondary">{reward.size}. Free on a paid subtotal of {money(reward.minimum)} or more.</Text>
+      {have !== undefined && <ProgressBar label={`${(reward.cost - have).toLocaleString("en-IN")} points short`} value={have} max={reward.cost} />}
+    </VStack>}
+  />;
+}
+
+const statement: TableColumn<Sale>[] = [
+  { key: "receipt", header: "Receipt", width: { type: "proportional", value: 1, minWidth: 120 }, renderCell: (sale) => <VStack gap={0.5}>
+    <HStack gap={2} vAlign="center" wrap="wrap"><Text weight="semibold">{sale.receipt}</Text>{sale.status !== "completed" && <Badge variant={sale.status === "corrected" ? "info" : "error"} label={sale.status === "corrected" ? "Corrected" : "Reversed"} />}</HStack>
+    <Text color="secondary">{sale.outlet}</Text>
+    <Text color="secondary">{dateTime(sale.at)}</Text>
+    {sale.spent > 0 && <Text color="secondary">{sale.item ?? "Reward"}, free</Text>}
+  </VStack> },
+  { key: "eligible", header: "Paid", align: "end", width: { type: "pixel", value: 104 }, renderCell: (sale) => <Text textWrap="nowrap" hasTabularNumbers hasStrikethrough={sale.status !== "completed"}>{money(sale.eligible)}</Text> },
+  { key: "earned", header: "Points", align: "end", width: { type: "pixel", value: 88 }, renderCell: (sale) => <VStack gap={0.5} hAlign="end">
+    <Text weight="semibold" textWrap="nowrap" hasTabularNumbers hasStrikethrough={sale.status !== "completed"}>+{sale.earned.toLocaleString("en-IN")}</Text>
+    {sale.spent > 0 && <Text weight="semibold" textWrap="nowrap" hasTabularNumbers hasStrikethrough={sale.status !== "completed"}>−{sale.spent.toLocaleString("en-IN")}</Text>}
+  </VStack> },
+];
+
+function Statement({ cafe }: { cafe: string }) {
   const [page, setPage] = useState(0);
   const [sales, setSales] = useState<Sale[] | null>(null);
   const [error, setError] = useState("");
@@ -213,39 +299,56 @@ function MySales({ cafe }: { cafe: string }) {
     return () => { stopped = true; };
   }, [cafe, page]);
   if (error) return <Notice>{error}</Notice>;
-  if (!sales) return <p role="status" className="loyal-muted">Loading transactions…</p>;
-  return <div className="loyal-stack">
-    {sales.length > 0 ? <section className="loyal-panel"><SalesTable sales={sales} /></section> : <Empty icon={ReceiptText} title="No transactions on this page" description="Your points activity will appear after the café saves a loyalty sale." />}
-    <Pager page={page} next={sales.length === 25} onChange={(value) => { setSales(null); setPage(value); }} />
-  </div>;
+  if (!sales) return <Spinner label="Loading your statement" />;
+  const more = sales.length === 25;
+  return <VStack gap={4} maxWidth={720}>
+    {sales.length > 0 ? <Table data={sales} columns={statement} idKey="id" verticalAlign="top" /> : <EmptyState icon={<Dome size={56} />} headingLevel={2} title={page ? "No more receipts" : "No receipts yet"} description={page ? "Go back to the previous page." : "Each loyalty sale appears here once staff save the receipt."} />}
+    {(page > 0 || more) && <Pagination label="Result pages" variant="compact" page={page + 1} hasMore={more} onChange={(value) => { setSales(null); setPage(value - 1); }} />}
+  </VStack>;
 }
 
-function PrivacyForm({ cafe, unavailable, onWithdraw }: { cafe: string; unavailable: boolean; onWithdraw: () => void }) {
-  const [kind, setKind] = useState<"access" | "correction" | "erasure" | "withdraw">("access");
+const requests = [
+  { value: "access", label: "Get a copy of my data" },
+  { value: "correction", label: "Correct my personal data" },
+  { value: "erasure", label: "Erase my data" },
+  { value: "withdraw", label: "Withdraw from loyalty" },
+] as const;
+type RequestKind = (typeof requests)[number]["value"];
+
+function PrivacyForm({ cafe, name, unavailable, onWithdraw }: { cafe: string; name: string; unavailable: boolean; onWithdraw: () => void }) {
+  const [kind, setKind] = useState<RequestKind>("access");
+  const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const lock = useRef(false);
-  async function send(event: FormEvent) {
-    event.preventDefault();
+  async function send() {
     if (lock.current) return;
     lock.current = true;
     setResult(null);
     setSending(true);
     try {
       const id = await call<string>("cafe_privacy", { c: cafe, op: kind });
-      setResult({ ok: true, message: `Request sent. Your café can look it up with reference ${id}.` });
+      setResult({ ok: true, message: `Request sent. The restaurant can look it up with reference ${id}.` });
       if (kind === "withdraw") onWithdraw();
     } catch (failure) {
       setResult({ ok: false, message: message(failure) });
     } finally {
       lock.current = false;
       setSending(false);
+      setConfirming(false);
     }
   }
-  return <form method="post" className="loyal-form" onSubmit={send}>
-    <label className="loyal-field">Privacy request<select className="loyal-input" value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); setResult(null); }} disabled={sending || unavailable}><option value="access">Get a copy of my data</option><option value="correction">Correct my personal data</option><option value="erasure">Request erasure</option><option value="withdraw">Withdraw from loyalty</option></select></label>
-    {kind === "withdraw" && !unavailable && <Notice tone="info">Withdrawing immediately removes your portal access for this café and cancels any reward requests waiting for approval.</Notice>}
-    <div><button className="loyal-btn" disabled={sending || unavailable}>{sending ? "Sending…" : "Send privacy request"}</button></div>
-    {result && <Notice tone={result.ok ? "good" : "error"}>{result.message}</Notice>}
+  return <form method="post" onSubmit={(event) => { event.preventDefault(); if (unavailable) return; if (kind === "withdraw") setConfirming(true); else void send(); }}>
+    <VStack gap={4}>
+      <Selector label="Privacy request" width="100%" value={kind} options={[...requests]} onChange={(value) => { setKind(value as RequestKind); setResult(null); }} isDisabled={sending || unavailable} />
+      {result && <Notice tone={result.ok ? "good" : "error"}>{result.message}</Notice>}
+      <HStack><Button type="submit" variant={kind === "withdraw" ? "destructive" : "secondary"} label="Send privacy request" isLoading={sending} isDisabled={unavailable} /></HStack>
+    </VStack>
+    <AlertDialog
+      isOpen={confirming} onOpenChange={setConfirming}
+      title={`Withdraw from loyalty at ${name}?`}
+      description="This removes your access to this restaurant here straight away. It deletes your vouchers, offer settings and feedback, and cancels a reward request waiting for approval."
+      actionLabel="Withdraw" isActionLoading={sending} onAction={() => void send()}
+    />
   </form>;
 }

@@ -127,7 +127,7 @@ test("invalid and expired code guidance explains replacement without account dis
   const providerLeak = "Invalid token for private.person@example.test: token has expired";
   for (const context of ["recovery", "code", "invite", "mfa"] as const) {
     const friendly = authFailureMessage(providerLeak, context);
-    assert.match(friendly, /invalid or has expired/i);
+    assert.match(friendly, /wrong or has expired/i);
     assert.doesNotMatch(friendly, /private\.person|example\.test|@/i);
   }
 

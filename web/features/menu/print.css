@@ -1,0 +1,8 @@
+.print-cards { display: none; }
+
+@media print {
+  @page { size: A4; margin: 10mm; }
+  body:has(> .print-cards) > :not(.print-cards) { display: none; }
+  .print-cards { display: flex; flex-wrap: wrap; gap: var(--spacing-4); color: var(--color-text-primary); }
+  .print-card { width: 88mm; break-inside: avoid; overflow-wrap: anywhere; }
+}

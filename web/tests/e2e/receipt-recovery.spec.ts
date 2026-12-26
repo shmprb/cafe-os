@@ -10,7 +10,7 @@ async function bill(page: Page) {
   await page.goto("/protected/checkout");
   await page.getByLabel("Email address").fill(person.staffEmail);
   await page.locator("input[name=password]").fill("LocalCafeDemo26!");
-  await page.getByRole("button", { name: "Login to your Motherboard account", exact: true }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByLabel("Mobile number").fill(person.phone);
   await page.getByRole("button", { name: "Find customer" }).click();
   await expect(page.getByText(person.name)).toBeVisible();
@@ -115,13 +115,12 @@ test("staff reset uses email without creating an authenticator", async ({ page }
   await page.goto("/auth/login");
   await page.getByRole("textbox", { name: "Email address" }).fill(person.staffEmail);
   await page.locator("input[name=password]:visible").fill(password);
-  await page.getByRole("button", { name: "Login to your Motherboard account", exact: true }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/protected\/checkout$/);
 });
 
 test("a pending request expires after refresh without holding points",async({page})=>{
   const {person}=await bill(page);
-  await page.getByText("Redeem a free item",{exact:true}).click();
   await page.getByText("Premium coffee").first().click();
   await page.getByRole("button",{name:"Request customer approval"}).click();
   await expect(page.getByText("Awaiting approval",{exact:true})).toBeVisible();
@@ -146,7 +145,7 @@ test("a staff link opens its own saved receipt and keeps another café private",
     await page.goto(link);
     await page.getByRole("textbox",{name:"Email address"}).fill(email);
     await page.locator("input[name=password]:visible").fill("LocalCafeDemo26!");
-    await page.getByRole("button",{name:"Login to your Motherboard account",exact:true}).click();
+    await page.getByRole("button",{name:"Sign in",exact:true}).click();
     await expect(page).toHaveURL(new RegExp("sale="+record.id));
     const heading=page.getByRole("heading",{name:new RegExp(receipt,"i")});
     if(email===person.staffEmail)await expect(heading).toBeVisible();

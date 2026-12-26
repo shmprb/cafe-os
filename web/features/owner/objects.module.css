@@ -1,0 +1,92 @@
+/* Each owner screen takes the shape of the thing it manages. Controls and type come from Astryx. */
+.menu, .shelf, .tables, .signs, .badges { margin: 0; padding: 0; list-style: none; }
+.menu li, .shelf li, .tables li, .signs li, .badges li { min-width: 0; overflow-wrap: anywhere; }
+.controls button { min-width: 44px; min-height: 44px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); }
+
+/* The menu: a printed sheet lying on the counter. */
+.desk { padding: var(--spacing-8) var(--spacing-6); border-radius: var(--radius-container); background: var(--color-background-muted); }
+.sheet { max-width: 48rem; margin: 0 auto; padding: var(--spacing-10) var(--spacing-8); background: var(--color-background-surface); box-shadow: var(--shadow-med); }
+.sheet[data-spread="true"] { max-width: 76rem; }
+.sheet[data-spread="true"] .courses { columns: 2; column-gap: var(--spacing-12); }
+.courses > section + section { margin-top: var(--spacing-8); }
+.courses h2 { break-after: avoid; }
+.dish { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--spacing-4); padding: var(--spacing-2) 0; break-inside: avoid; }
+.dish .controls { align-self: start; }
+.line { display: flex; align-items: center; min-height: 44px; }
+.leader { flex: 1; min-width: var(--spacing-4); margin: 0 var(--spacing-2); border-bottom: 2px dotted var(--color-border-emphasized); transform: translateY(.3em); }
+.struck { background: linear-gradient(currentColor, currentColor) 0 55% / 0 1px no-repeat; transition: background-size .5s var(--ease-standard); }
+.dish[data-off="true"] .struck { background-size: 100% 1px; }
+
+/* Rewards: a dark shelf, cheapest first, with a marker on the rail under each. */
+.stage { padding: var(--spacing-6); border-radius: var(--radius-container); color: var(--color-text-primary); background: radial-gradient(70% 80% at 50% 10%, #303136, #0000), #0c0c0e; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); row-gap: var(--spacing-8); }
+.shelf li { display: grid; grid-template-rows: 7.5rem auto auto 1fr auto; }
+.plate { position: relative; display: grid; place-items: end center; overflow: hidden; color: var(--color-text-secondary); transition: opacity .5s, filter .5s, transform .5s var(--ease-standard); }
+/* The pictures have clear space under the food, so each is lowered until it stands on the rail. */
+.plate img { position: absolute; bottom: 0; left: 50%; width: 13rem; height: 13rem; translate: -50% 30%; }
+.plate img[src*="dessert"] { width: 8rem; height: 8rem; translate: -50% 7%; }
+.plate svg { margin-bottom: var(--spacing-2); }
+.shelf li[data-off="true"] .plate { opacity: .4; filter: grayscale(1); transform: translateY(var(--spacing-2)) scale(.88); }
+.rail { position: relative; height: 2px; margin: var(--spacing-3) 0 var(--spacing-4); background: var(--color-border-emphasized); }
+.rail::after { content: ""; position: absolute; top: 50%; left: 50%; width: .75rem; height: .75rem; border-radius: 50%; translate: -50% -50%; background: var(--color-text-primary); box-shadow: 0 0 0 4px #0c0c0e; }
+.shelf li[data-off="true"] .rail::after { background: #0c0c0e; border: 2px solid var(--color-text-secondary); box-sizing: border-box; }
+.caption { padding: 0 var(--spacing-2); text-align: center; }
+.shelf .controls { justify-content: center; margin-top: var(--spacing-3); }
+
+/* Tables: a standing card on each. A paused table's card is laid down. */
+.tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--spacing-5); }
+.tables li { display: grid; gap: var(--spacing-3); padding: var(--spacing-5); border-radius: var(--radius-container); background: radial-gradient(90% 80% at 40% 10%, var(--color-background-surface), #0000), var(--color-background-muted); perspective: 50rem; }
+.stand { justify-self: center; width: 10rem; padding: var(--spacing-3); border-radius: var(--radius-element); text-align: center; background: var(--color-background-surface); box-shadow: 0 1.5rem 1.5rem -1rem var(--color-shadow), var(--shadow-low); transform: rotateX(8deg); transform-origin: 50% 100%; transition: transform .7s var(--ease-standard), opacity .5s; }
+.tables li[data-off="true"] .stand { opacity: .55; transform: rotateX(62deg); }
+
+/* Outlets: the board over the door. An open outlet's board is lit. */
+.signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: var(--spacing-8) var(--spacing-6); padding-top: var(--spacing-6); }
+.board { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-6); height: 100%; min-height: 13rem; box-sizing: border-box; padding: var(--spacing-6); color: var(--color-text-primary); border-radius: var(--radius-element); background: radial-gradient(80% 90% at 50% 0%, #4a4b52, #0000), #0c0c0e; box-shadow: inset 0 0 0 1px #fff3, var(--shadow-med); }
+.board::before { content: ""; position: absolute; bottom: 100%; left: 18%; right: 18%; height: var(--spacing-6); border: solid var(--color-text-primary); border-width: 0 3px; filter: invert(1); }
+.board[data-off="true"] { background: #2b2c30; }
+
+/* Team: name badges on a clip. An invitation is a badge nobody wears yet. */
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--spacing-6) var(--spacing-5); padding-top: var(--spacing-3); }
+.badge { position: relative; display: flex; flex-direction: column; gap: var(--spacing-4); height: 100%; min-height: 9.5rem; box-sizing: border-box; padding: var(--spacing-8) var(--spacing-5) var(--spacing-3); border-radius: var(--radius-container); background: var(--color-background-surface); box-shadow: var(--shadow-med); }
+.badge::before { content: ""; position: absolute; top: var(--spacing-3); left: 50%; width: 3.5rem; height: .5rem; translate: -50%; border-radius: 99px; background: var(--color-background-muted); box-shadow: inset 0 0 0 1px var(--color-border-emphasized); }
+.badge::after { content: ""; position: absolute; top: calc(var(--spacing-3) * -1); left: 50%; width: 1.25rem; height: 1.9rem; translate: -50%; border-radius: 4px 4px 8px 8px; background: linear-gradient(90deg, #8b8c92, #fff 45%, #8b8c92); box-shadow: 0 1px 2px #0006; }
+.badge[data-invited="true"] { background: none; box-shadow: none; border: 2px dashed var(--color-border-emphasized); }
+.badge[data-invited="true"]::after { content: none; }
+.badge > :last-child { margin-top: auto; }
+
+/* Recovery: the lid is half up until the owner says what happened. */
+.case { display: grid; place-items: center; padding: var(--spacing-5); border-radius: var(--radius-container); color: var(--color-text-primary); background: radial-gradient(80% 90% at 50% 0%, #303136, #0000), #0c0c0e; }
+.lid { overflow: visible; }
+.lid circle, .lid path { transform-origin: 3px 23px; }
+.half :is(circle, path) { transform: rotate(-9deg); }
+.lifted :is(circle, path) { transform: translate(-2px, -4px) rotate(-22deg); }
+
+/* Activity: one line through the day. */
+.timeline { position: relative; padding-left: var(--spacing-8); }
+.timeline::before { content: ""; position: absolute; top: var(--spacing-4); bottom: var(--spacing-4); left: .4375rem; width: 2px; background: var(--color-border-emphasized); }
+.event { position: relative; }
+.event::before { content: ""; position: absolute; top: 1.1rem; left: calc(var(--spacing-8) * -1 + .125rem); width: .75rem; height: .75rem; box-sizing: border-box; border: 2px solid var(--color-text-primary); border-radius: 50%; background: var(--color-background-surface); }
+.event:has([aria-expanded="true"])::before { background: var(--color-text-primary); }
+
+@media (max-width: 1100px) { .sheet[data-spread="true"] { max-width: 48rem; } .sheet[data-spread="true"] .courses { columns: auto; } }
+@media (max-width: 600px) {
+  .desk { padding: var(--spacing-3); }
+  .sheet { padding: var(--spacing-8) var(--spacing-4); }
+  .dish { gap: 0 var(--spacing-2); }
+  .stage { padding: var(--spacing-5) var(--spacing-3); }
+  .shelf { grid-template-columns: 1fr 1fr; }
+  .shelf li { grid-template-rows: 6rem auto auto 1fr auto; }
+  .plate img[src*="coffee"] { width: 10rem; height: 10rem; }
+  .tables li { grid-template-columns: 8rem minmax(0, 1fr); column-gap: var(--spacing-5); padding: var(--spacing-4); }
+  .tables li > .stand + * { align-self: end; }
+  .tables .controls { align-self: start; }
+  .stand { grid-row: span 2; width: 8rem; padding: var(--spacing-2); box-sizing: border-box; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lifted :is(circle, path) { animation: open .9s var(--ease-standard) backwards; }
+  .closed :is(circle, path) { animation: open .5s var(--ease-standard) backwards; }
+}
+@keyframes open { from { transform: rotate(-9deg); } }
+@media (prefers-reduced-motion: reduce) { .struck, .plate, .stand { transition: none; } }

@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
-import "@fontsource-variable/figtree";
-import "@fontsource-variable/bricolage-grotesque";
+import "./layers.css";
 import "./globals.css";
+import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: { default: "Motherboard", template: "%s · Motherboard" },
-  description: "The loyalty workspace for independent cafés.",
+  title: { default: "Maître", template: "%s · Maître" },
+  description: "Loyalty points and table ordering for restaurants.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-IN">
-      <body>{children}</body>
+      <body><Providers>{children}</Providers></body>
     </html>
   );
 }

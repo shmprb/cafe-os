@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { Center } from "@astryxdesign/core/Center";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { loadWorkspace } from "@/lib/workspace";
 
 async function WorkspaceHome(): Promise<never> {
@@ -11,6 +13,6 @@ async function WorkspaceHome(): Promise<never> {
 }
 
 export default function Page() {
-  return <Suspense fallback={<p className="loading" role="status">Loading workspace…</p>}><WorkspaceHome /></Suspense>;
+  return <Suspense fallback={<Center height="100dvh"><Spinner label="Loading your workspace" /></Center>}><WorkspaceHome /></Suspense>;
 }
 

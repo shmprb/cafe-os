@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { loadWorkspace } from "@/lib/workspace";
 import { createClient } from "@/lib/supabase/server";
+import { PortalFrame } from "./frame";
 import { Portal, type PortalView } from "./portal";
 
 export type PortalQuery = Promise<{ c?: string; invite?:string; focus?:string }>;
@@ -19,5 +21,5 @@ async function PortalContent({ view, query }: { view: PortalView; query: PortalQ
 }
 
 export function PortalScreen(props: { view: PortalView; query: PortalQuery }) {
-  return <Suspense fallback={<p className="loyal-portal-frame loyal-portal-body" role="status">Loading your loyalty account…</p>}><PortalContent {...props} /></Suspense>;
+  return <Suspense fallback={<PortalFrame><Spinner label="Loading your points" /></PortalFrame>}><PortalContent {...props} /></Suspense>;
 }

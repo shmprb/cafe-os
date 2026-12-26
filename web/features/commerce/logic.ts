@@ -125,7 +125,7 @@ export const LANDING_PLANS: LandingPlan[] = [
   {
     code: "single-outlet",
     name: "Single outlet",
-    tagline: "For one café counter and its regulars.",
+    tagline: "For a single restaurant.",
     monthlyPaise: 99900,
     outletLimit: 1,
     features: [
@@ -138,7 +138,7 @@ export const LANDING_PLANS: LandingPlan[] = [
   {
     code: "multi-outlet",
     name: "Multi-outlet",
-    tagline: "For a small group running more than one counter.",
+    tagline: "For a group with up to three outlets.",
     monthlyPaise: 199900,
     outletLimit: 3,
     features: [

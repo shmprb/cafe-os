@@ -75,3 +75,31 @@ export type BusinessDetail = {
   }[];
   activity: Activity[];
 };
+export type InboxEnquiry = {
+  id: string;
+  reference: string;
+  name: string;
+  email: string;
+  cafe_name: string | null;
+  phone: string | null;
+  topic: string;
+  message: string;
+  status: string;
+  status_note: string | null;
+  created_at: string;
+};
+export type InboxBusiness = {
+  id: string;
+  name: string;
+  owners: string[];
+  simulation_enabled: boolean;
+  profile: { legal_name: string; contact_email: string; contact_phone: string | null; address: string | null; gstin: string | null; updated_at: string } | null;
+  review: { notes: string | null; status: string } | null;
+  subscription: { status: string; plan_code: string; current_period_end: string } | null;
+  purchases: { id: string; created_at: string; plan_name: string; amount_paise: number }[];
+};
+export type InboxData = {
+  businesses: InboxBusiness[];
+  enquiries: InboxEnquiry[];
+  audit: { id: string; action: string; created_at: string }[];
+};

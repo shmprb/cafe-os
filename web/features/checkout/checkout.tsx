@@ -1,13 +1,38 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { ArrowRight, CircleCheck, Coffee, Gift, MapPin, ReceiptText, Search, Sparkles, UserRound, WalletCards } from "lucide-react";
+import Image from "next/image";
+import { IndianRupee } from "lucide-react";
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { DateInput } from "@astryxdesign/core/DateInput";
+import { Divider } from "@astryxdesign/core/Divider";
+import { Grid } from "@astryxdesign/core/Grid";
+import { HStack, Stack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { MediaTheme } from "@astryxdesign/core/theme";
 import { call, type Claim, type Customer, type Sale, type Workspace } from "@/lib/api";
-import { Balances, Empty, FlowHeader, Notice, PanelTitle, ReceiptFields, RewardCopy, Status } from "@/components/loyalty/ui";
-import { initials, message, money, paidPaise, phoneNumber, todayIST } from "@/components/loyalty/format";
+import { PageHeader, PageSection } from "@/components/layout/page";
+import { Empty, Notice } from "@/components/loyalty/ui";
+import { Rolling } from "@/features/commerce/rolling";
+import { message, money, paidPaise, phoneNumber, todayIST } from "@/components/loyalty/format";
+import { foodPicture } from "@/features/rewards/picture";
+import { type CheckoutRequest as Request, type CheckoutBill as Bill, saveApprovalReference, readApprovalReferences, clearApprovalReference, claimScopeMatches, terminalClaimMessage, failureKind, previewPoints, confirmBillForCurrentRules } from "./logic";
+import s from "./checkout.module.css";
 
-import {type CheckoutRequest as Request,type CheckoutBill as Bill,saveApprovalReference,readApprovalReferences,clearApprovalReference,claimScopeMatches,terminalClaimMessage,failureKind,previewPoints,confirmBillForCurrentRules} from "./logic";
+type IsoDate = NonNullable<React.ComponentProps<typeof DateInput>["value"]>;
+type Field = "phone" | "name" | "email" | "consent" | "receipt" | "date" | "series";
+const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function readSavedBill(key: string): Bill | null {
   try {
@@ -26,6 +51,13 @@ function saveBill(key: string, bill: Bill | null) {
   }
 }
 
+const points = (value: number) => value.toLocaleString("en-IN");
+
+const claimTitles: Record<Claim["status"], string> = {
+  requested: "Awaiting approval", approved: "Approved", declined: "Declined", expired: "Expired",
+  cancelled: "Cancelled", completed: "Already recorded", released: "Released",
+};
+
 function Countdown({ expires }: { expires: string }) {
   const [seconds, setSeconds] = useState<number | null>(null);
   useEffect(() => {
@@ -33,7 +65,11 @@ function Countdown({ expires }: { expires: string }) {
     const tick = window.setInterval(refresh, 500);
     return () => window.clearInterval(tick);
   }, [expires]);
-  return seconds === null ? null : <span className="loyal-counter" aria-label={`${seconds} seconds remaining`}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>;
+  return seconds === null ? null : (
+    <Text type="large" weight="semibold" hasTabularNumbers role="timer" aria-label={`${seconds} seconds left`}>
+      {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+    </Text>
+  );
 }
 
 export function Checkout({ workspace }: { workspace: Workspace }) {
@@ -59,7 +95,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const [mayEditBill, setMayEditBill] = useState(false);
   const [denied,setDenied]=useState(false);
   const [restoring,setRestoring]=useState(true);
-  const [handoff,setHandoff]=useState("");
+  const [handoff,setHandoff]=useState<{waiting:boolean;title:string;text:string}|null>(null);
   const [reviewRate,setReviewRate]=useState<{rate:number;rule:string}|null>(null);
   const [liveCatalog,setLiveCatalog]=useState<{rate:number;rule:string;rewards:Workspace["rewards"]}|null>(null);
   const activeRate=liveCatalog?.rate??cafe?.rate??0;
@@ -68,11 +104,21 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const [sale, setSale] = useState<Sale | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
   const [pollError, setPollError] = useState(false);
+  const stacked = useMediaQuery("(max-width: 1023px)");
   const operation = useRef(false);
   const lookupVersion = useRef(0);
   const phoneField = useRef<HTMLInputElement>(null);
-  const posField = useRef<HTMLDivElement>(null);
+  const amountField = useRef<HTMLInputElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  const emailField = useRef<HTMLInputElement>(null);
+  const consentField = useRef<HTMLInputElement>(null);
+  const receiptField = useRef<HTMLInputElement>(null);
+  const dateField = useRef<HTMLInputElement>(null);
+  const seriesField = useRef<HTMLInputElement>(null);
+  const recorded = useRef<HTMLElement>(null);
+  const posField = useRef<HTMLElement>(null);
   const amount = paidPaise(subtotal);
   const estimate = amount !== null ? Math.floor((amount * activeRate) / 10000) : 0;
   const outletObject = outlets.find((item) => item.id === outlet);
@@ -129,16 +175,16 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
             continue;
           }
           setHandoff(status.status==="approved"?
-            "A reward is approved and points are held. Keep the original receipt. Ask the owner to check Recovery and complete or release the reward before starting again.":
-            "Pending approval. Keep the receipt and wait for the customer. Do not start another request.");
+            {waiting:false,title:"Approved reward without a receipt",text:"The points are held. Keep the original receipt. Ask the owner to open Recovery and complete or release this reward before you start again."}:
+            {waiting:true,title:"Pending approval",text:"Keep the receipt and wait for the customer to answer on their phone. Do not start another request."});
           timer=window.setTimeout(resume,2500);
           return;
         }
-        setHandoff("");
+        setHandoff(null);
       }catch(err){
         if(stopped)return;
         if(failureKind(err)==="access")setDenied(true);
-        else setHandoff("Could not check for an open reward. Keep the original receipt and ask the owner to check Recovery. Refresh to check again.");
+        else setHandoff({waiting:false,title:"Could not check for an open reward",text:"Keep the original receipt and ask the owner to check Recovery. Then check again here."});
       }
       if(!stopped)setRestoring(false);
     }
@@ -173,12 +219,43 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     if (claimApproved) posField.current?.focus();
   }, [claimApproved]);
 
-  if (!cafe) return <div className="loyal-view"><Empty title="Choose a café workspace" description="Open your café workspace before starting loyalty checkout." href="/protected" action="Open workspace" /></div>;
-  if (!outletObject) return <div className="loyal-view"><Empty icon={MapPin} title="No checkout outlet" description="An active outlet assignment is needed before you can record a sale." /></div>;
+  useEffect(() => {
+    if (sale) recorded.current?.focus();
+  }, [sale]);
 
-  if(denied)return <Notice>Access changed. Stop here and keep the original receipt. Ask the owner to check Transactions and Recovery before doing anything else.</Notice>;
-  if(handoff)return <section className="loyal-panel loyal-form"><Notice tone="info">{handoff}</Notice>{cafe.role==="owner"&&<Link href="/protected/owner/recovery">Open Recovery</Link>}<button className="loyal-btn-alt" onClick={()=>window.location.reload()}>Check again</button></section>;
-  if(restoring)return <p role="status">Checking for an interrupted checkout…</p>;
+  if (!cafe) return <Empty title="No restaurant open" description="Open your workspace first, then come back to Checkout." href="/protected" action="Open workspace" />;
+  if (!outletObject) return <Empty title="No outlet to sell from" description="You are not assigned to an open outlet. Ask the owner to add you to one before you record a sale." />;
+
+  if (denied) return (
+    <VStack gap={8}>
+      <PageHeader title="Checkout" />
+      <Banner status="error" role="alert" title="Your access has changed" description="Stop here and keep the original receipt. Ask the owner to check Transactions and Recovery before you do anything else." />
+    </VStack>
+  );
+  if (handoff) return (
+    <VStack gap={8}>
+      <PageHeader title="Checkout" />
+      <VStack gap={4}>
+        <Banner status={handoff.waiting ? "info" : "warning"} role="status" title={handoff.title} description={handoff.text} />
+        <HStack gap={2} wrap="wrap">
+          {cafe.role === "owner" && <Button variant="primary" label="Open Recovery" href="/protected/owner/recovery" />}
+          <Button variant={cafe.role === "owner" ? "secondary" : "primary"} label="Check again" onClick={() => window.location.reload()} />
+        </HStack>
+      </VStack>
+    </VStack>
+  );
+  if (restoring) return <VStack gap={8}><PageHeader title="Checkout" /><Spinner label="Checking for an unfinished sale" /></VStack>;
+
+  /** Marks the fields that need attention and moves to the first one. */
+  function flag(found: Partial<Record<Field, string>>) {
+    setProblems(found);
+    const fields: [Field, React.RefObject<HTMLInputElement | null>][] = [["phone", phoneField], ["name", nameField], ["email", emailField], ["consent", consentField], ["receipt", receiptField], ["date", dateField], ["series", seriesField]];
+    const first = fields.find(([field]) => found[field]);
+    first?.[1].current?.focus();
+    return Boolean(first);
+  }
+  const settle = (field: Field) => setProblems((current) => ({ ...current, [field]: undefined }));
+  const status = (field: Field) => problems[field] ? { type: "error" as const, message: problems[field] } : undefined;
 
   function clearLookup() {
     lookupVersion.current += 1;
@@ -194,6 +271,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     setSeries("");
     setDate(todayIST());
     setError("");
+    setProblems({});
   }
 
   function nextSale() {
@@ -235,7 +313,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   function lookup(event: FormEvent) {
     event.preventDefault();
     const number = phoneNumber(phone);
-    if (!number) return setError("Enter a valid 10-digit Indian mobile number.");
+    if (flag(number ? {} : { phone: "Enter a 10-digit Indian mobile number." }) || !number) return;
     if (!cafe || locked || operation.current) return;
     const version = ++lookupVersion.current;
     setCustomer(null);
@@ -246,6 +324,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
         if (lookupVersion.current !== version) return;
         setCustomer(result);
         setSearched(true);
+        if (result) window.requestAnimationFrame(() => amountField.current?.focus());
       } catch (failure) {
         if (lookupVersion.current === version) throw failure;
       }
@@ -255,7 +334,12 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   function register(event: FormEvent) {
     event.preventDefault();
     const number = phoneNumber(phone);
-    if (!cafe || !number || !name.trim() || !consent) return setError("Enter a name and confirm the customer agreed to join.");
+    if (!cafe || !number) return;
+    if (flag({
+      ...(name.trim() ? {} : { name: "Enter the customer’s name." }),
+      ...(!email.trim() || emailShape.test(email.trim()) ? {} : { email: "Enter a full email address, or leave this empty." }),
+      ...(consent ? {} : { consent: "Tick this once the customer agrees to join." }),
+    })) return;
     const version = lookupVersion.current;
     void run("register", async () => {
       const result = await call<Customer>("cafe_register_loyalty_customer", {
@@ -275,7 +359,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     try {
       if(!saveApprovalReference(localStorage,workspace.user,cafe.id,outlet,request.req))throw Error();
     }catch{
-      setError("Allow local storage so this approval can be recovered if the tab closes.");
+      setError("This browser is blocking saved data, so an approval could be lost if the tab closes. Allow site data for this page, then ask again.");
       return;
     }
     setClaimDraft(request);
@@ -292,7 +376,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
             const fresh=await call<Workspace>("cafe_workspace");
             if(fresh.cafe?.id===cafe.id)setLiveCatalog({rate:fresh.cafe.rate,rule:fresh.cafe.rule,rewards:fresh.rewards});
           } catch {}
-          throw new Error("The café's rules changed. Review the updated rate and request the reward again.");
+          throw new Error("The rules changed. Review the updated rate, then ask for the reward again.");
         }
         throw failure;
       }
@@ -331,7 +415,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
         if(kind==="access")throw failure;
         try{result=await check()}catch(checkError){
           if(failureKind(checkError)==="access")throw checkError;
-          throw Error("The receipt status is unknown. Retry this same receipt to check its status safely.");
+          throw Error("We do not know yet whether this receipt was saved, so its status is unknown. Retry the same receipt to check. It will not be recorded twice.");
         }
         if(!result){
           if(kind!=="quote" || unchanged.claim){
@@ -362,9 +446,12 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   function submitReceipt(event: FormEvent) {
     event.preventDefault();
     if (!cafe || !customer || !showReceipt || amount === null) return;
-    if (!receipt.trim()) return setError("Enter the POS receipt number.");
     const daily = outletObject?.numbering === "daily";
-    if (daily && (!date || !/^[A-Z0-9_-]{1,20}$/.test(series))) return setError("Enter the POS business date and receipt series.");
+    if (flag({
+      ...(receipt.trim() ? {} : { receipt: "Enter the POS receipt number." }),
+      ...(!daily || (date && date <= todayIST()) ? {} : { date: "Enter the business date from the POS. It cannot be after today." }),
+      ...(!daily || /^[A-Z0-9_-]{1,20}$/.test(series) ? {} : { series: "Enter the series from the POS: letters, digits, hyphens or underscores." }),
+    })) return;
     record({
       c: cafe.id, o: outlet, customer: customer.id, req: crypto.randomUUID(), receipt_no: receipt.trim(), amount, rule: activeRule,
       ...(claimApproved && claim ? { claim: claim.id } : {}),
@@ -372,93 +459,247 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     });
   }
 
-  return <div className="loyal-view loyal-checkout">
-    <FlowHeader title="Checkout" description="Find a customer and add loyalty to their POS receipt.">
-      <label className="loyal-field"><span><MapPin size={14} className="inline" /> Outlet</span><select className="loyal-input" value={outlet} disabled={locked || busy === "register"} onChange={(event) => { setOutlet(event.target.value); clearLookup(); }}>
-        {outlets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>
-    </FlowHeader>
-    <div className="loyal-layout">
-      <div className="loyal-stack">
-        {error && <Notice>{error}{error.includes("two-step") && <> <Link href="/auth/mfa">Verify sign-in</Link></>}</Notice>}
-        {sale ? <section className="loyal-panel loyal-form">
-          <PanelTitle icon={CircleCheck} title="Loyalty recorded">POS receipt {sale.receipt} · {sale.name}</PanelTitle>
-          <Notice tone="good">{sale.earned} points earned{sale.spent > 0 ? ` · ${sale.spent} points redeemed` : ""}. Earned points become available tomorrow (IST).</Notice>
-          <div className="loyal-actions"><button className="loyal-btn" onClick={nextSale}>New checkout <ArrowRight size={17} /></button><Link className="loyal-btn-alt" href="/protected/transactions">View transactions</Link></div>
-        </section> : bill ? <section className="loyal-panel loyal-form">
-          <PanelTitle icon={ReceiptText} title="Resume saving receipt">POS receipt {bill.receipt_no} · {money(bill.amount)} paid subtotal</PanelTitle>
-          {bill.review==="quote" && reviewRate ? <>
-            <Notice tone="info">The rules changed. No sale was saved. Review the new rate of {reviewRate.rate} points per ₹100. This receipt earns {previewPoints(bill.amount,reviewRate.rate)} points.</Notice>
-            <button className="loyal-btn" disabled={Boolean(busy)} onClick={()=>record(confirmBillForCurrentRules(bill,reviewRate.rule,crypto.randomUUID()))}>Confirm and save this receipt</button>
-          </>:<>
-          <Notice tone="info">Retry this receipt if the last response was interrupted. The same request ID keeps it from being recorded twice.</Notice>
-          <div className="loyal-actions"><button className="loyal-btn" onClick={() => record(bill,true)} disabled={Boolean(busy)}>{busy ? "Checking receipt…" : "Retry same receipt"}</button>
-          {mayEditBill && (customer ? <button className="loyal-btn-alt" disabled={Boolean(busy)} onClick={() => { setBill(null); setMayEditBill(false); saveBill(storageKey, null); }}>Edit POS details</button> : <button className="loyal-btn-alt" disabled={Boolean(busy)} onClick={nextSale}>Clear unsaved receipt</button>)}</div>
-          </>}
-          {mayEditBill && !customer && bill.claim && <Notice tone="info">{cafe.role === "owner" ? <Link href="/protected/owner/recovery" className="underline">Review the approved reward in Recovery before starting another checkout.</Link> : "Ask the owner to review the approved reward in Recovery before starting another checkout."}</Notice>}
-        </section> : <>
-          <section className="loyal-panel">
-            <PanelTitle icon={UserRound} title="Find a customer">Look up the mobile number they use for loyalty.</PanelTitle>
-            <form method="post" onSubmit={lookup} className="loyal-search">
-              <label className="loyal-field"><span>Mobile number</span><input ref={phoneField} className="loyal-input" type="tel" inputMode="tel" autoComplete="off" placeholder="+91 98765 43210" value={phone} onChange={(event) => { setPhone(event.target.value); clearLookup(); }} required disabled={locked || busy === "register"} /></label>
-              <button className="loyal-btn" disabled={locked || Boolean(busy)}><Search size={17} />{busy === "lookup" ? "Searching…" : "Find customer"}</button>
+  const firstName = customer?.name.trim().split(/\s+/)[0];
+  const rewards = activeRewards.filter((item) => item.active);
+  const rate = reviewRate?.rate ?? activeRate;
+  const earning = sale?.earned ?? (bill && reviewRate ? previewPoints(bill.amount, reviewRate.rate) : bill && bill.rule === activeRule ? previewPoints(bill.amount, activeRate) : estimate);
+  const using = sale ? (sale.spent ? { cost: sale.spent, item: sale.item } : null) : claim && activeClaim ? claim : redeem && selected ? selected : null;
+  const problem = error && <Notice>{error}{error.includes("two-step") && <> <Link href="/auth/mfa">Verify sign-in</Link></>}</Notice>;
+  const working = Boolean(busy);
+  const missing = redeem && !selected && !claim;
+
+  const balances = confirmedBalance && (
+    <VStack key={sale?.customer ?? customer?.id} as="section" gap={2} aria-label="Points balance">
+      <Text weight="semibold">{(sale?.name ?? customer?.name)?.trim().split(/\s+/)[0]}’s points</Text>
+      <MetadataList orientation="horizontal">
+        <MetadataListItem label="Available"><Rolling value={confirmedBalance.available} /></MetadataListItem>
+        <MetadataListItem label="Pending"><Rolling value={confirmedBalance.pending} /></MetadataListItem>
+        <MetadataListItem label="Held"><Rolling value={confirmedBalance.reserved} /></MetadataListItem>
+      </MetadataList>
+    </VStack>
+  );
+
+  const recordedView = sale && (
+    <VStack as="section" gap={6} ref={recorded} tabIndex={-1} aria-label="Saved sale">
+      <Banner status="success" title="Loyalty recorded" description={sale.earned ? `${points(sale.earned)} ${sale.earned === 1 ? "point" : "points"} for ${sale.name}, usable from tomorrow (IST).` : `This receipt earned no points for ${sale.name} at the current rate.`} />
+      <MetadataList>
+        <MetadataListItem label="Receipt">{sale.receipt}</MetadataListItem>
+        <MetadataListItem label="Customer">{sale.name}</MetadataListItem>
+        <MetadataListItem label="Points earned">{points(sale.earned)}</MetadataListItem>
+        {sale.spent > 0 && <MetadataListItem label="Points used">{points(sale.spent)}{sale.item && ` for ${sale.item}`}</MetadataListItem>}
+      </MetadataList>
+      {stacked && balances}
+      <HStack gap={2} wrap="wrap">
+        <Button variant="primary" size="lg" label="Start next sale" onClick={nextSale} />
+        <Button size="lg" label="See transactions" href="/protected/transactions" />
+      </HStack>
+    </VStack>
+  );
+
+  const rateReview = bill?.review === "quote" && reviewRate ? reviewRate : null;
+  const billView = bill && (
+    <VStack as="section" gap={6} aria-label="Unconfirmed receipt" aria-busy={working}>
+      <Banner
+        status={working ? "info" : "warning"} role="status"
+        title={working ? "Saving receipt" : rateReview ? "Not saved yet: the rate changed" : "This receipt is not confirmed"}
+        description={rateReview ? `The rules changed before this sale was saved. At ${rateReview.rate} points per ₹100, this receipt earns ${previewPoints(bill.amount, rateReview.rate)} points.` : !working && !error ? "If the last save was interrupted, retry the same receipt. It will not be recorded twice." : undefined}
+      />
+      <MetadataList>
+        <MetadataListItem label="Receipt">{bill.receipt_no}</MetadataListItem>
+        <MetadataListItem label="Paid subtotal">{money(bill.amount)}</MetadataListItem>
+      </MetadataList>
+      {problem}
+      <HStack gap={2} wrap="wrap">
+        {rateReview
+          ? <Button variant="primary" size="lg" label="Confirm and save this receipt" isLoading={working} onClick={() => record(confirmBillForCurrentRules(bill, rateReview.rule, crypto.randomUUID()))} />
+          : <Button variant="primary" size="lg" label="Retry same receipt" isLoading={working} onClick={() => record(bill, true)} />}
+        {!rateReview && mayEditBill && (customer
+          ? <Button size="lg" label="Edit receipt details" isDisabled={working} onClick={() => { setBill(null); setMayEditBill(false); saveBill(storageKey, null); }} />
+          : <Button size="lg" label="Clear unsaved receipt" isDisabled={working} onClick={nextSale} />)}
+      </HStack>
+      {mayEditBill && !customer && bill.claim && (cafe.role === "owner"
+        ? <Link href="/protected/owner/recovery">Resolve the approved reward in Recovery before you start another sale.</Link>
+        : <Text as="p">Ask the owner to resolve the approved reward in Recovery before you start another sale.</Text>)}
+    </VStack>
+  );
+
+  const claimView = claim && (
+    <VStack gap={4} role="status" aria-label="Reward approval">
+      <Banner
+        status={claimWaiting ? "info" : claimApproved ? "success" : "warning"}
+        title={claimTitles[claim.status]}
+        description={claimWaiting ? `Ask ${firstName} to open their loyalty account and approve ${claim.item} within three minutes. Do not add the free item to the POS before they approve.`
+          : claimApproved ? `Customer approved ${claim.item}. Add one free item to the POS, take payment there, then enter the receipt below.`
+          : terminalClaimMessage(claim.status)?.text}
+        endContent={claimWaiting ? <Countdown expires={claim.expires} /> : undefined}
+      />
+      {pollError && claimWaiting && <Text as="p" color="secondary">Connection lost. Still checking for the answer.</Text>}
+      {!claimApproved && problem}
+      {claim.status === "completed" ? <HStack><Button variant="primary" label="Start next sale" onClick={nextSale} /></HStack>
+        : claimWaiting ? <HStack><Button label="Cancel request" isLoading={busy === "cancel"} isDisabled={working && busy !== "cancel"} onClick={cancelClaim} /></HStack>
+        : !activeClaim && <HStack><Button variant="primary" label="Continue without this reward" onClick={continueEarning} /></HStack>}
+      {claimApproved && (cafe.role === "owner"
+        ? <Link href="/protected/owner/recovery">Cannot finish this sale? Resolve it in Recovery</Link>
+        : <Text as="p" color="secondary">If you cannot finish this sale, ask the owner to resolve the held points.</Text>)}
+    </VStack>
+  );
+
+  const customerView = customer && (
+    <>
+      <Divider />
+      <HStack as="section" aria-label="Customer">
+        <HStack gap={3} vAlign="center">
+          <Avatar name={customer.name} size="lg" tooltip={false} aria-hidden="true" />
+          <VStack gap={0.5}>
+            <Heading level={2}>{customer.name}</Heading>
+            <Text color="secondary">Mobile ending {customer.last4}. {customer.linked ? "Can approve rewards." : "Account not linked."}</Text>
+          </VStack>
+        </HStack>
+      </HStack>
+      {stacked && balances}
+      {customer.code && (
+        <Card>
+          <VStack gap={2}>
+            <Text color="secondary">Linking code</Text>
+            <Text type="display-3" wordBreak="break-all">{customer.code}</Text>
+            <Text as="p">Show this to {firstName} in person. It works once and expires in 15 minutes. They open <Link href="/my/link">/my/link</Link>, verify their email and enter it. After that they can approve rewards on their phone.</Text>
+          </VStack>
+        </Card>
+      )}
+      <TextInput
+        ref={amountField} label="Paid subtotal" size="lg" width="100%" startIcon={IndianRupee} inputMode="decimal" autoComplete="off" placeholder="0.00"
+        description="What they paid for food and drink, before tax. Leave out the free item."
+        value={subtotal} isDisabled={locked} onChange={(value) => { setSubtotal(value); setReward(""); }}
+        status={subtotal && amount === null ? { type: "error", message: "Enter an amount from ₹0.01 to ₹10,00,000, with up to two decimal places." } : undefined}
+      />
+      {!claim && rewards.length > 0 && (customer.linked ? (
+        <RadioList
+          label="Reward" value={redeem ? reward : "none"} isDisabled={locked}
+          status={missing ? { type: "warning", message: "The subtotal changed. Choose the reward again, or earn points only." } : undefined}
+          onChange={(value: string) => {
+            if (value === "none") return setRedeem(false);
+            setReward(value);
+            if (!redeem) { setRedeem(true); setReceipt(""); setSeries(""); setDate(todayIST()); }
+          }}
+        >
+          <RadioListItem value="none" label="No reward, earn points only" />
+          {rewards.map((item) => {
+            const unavailable = customer.available < item.cost ? `Needs ${points(item.cost - customer.available)} more points` : amount === null ? "Enter the paid subtotal first" : amount < item.minimum ? `Needs a paid subtotal of ${money(item.minimum)}` : "";
+            return (
+              <RadioListItem
+                key={item.version} value={item.version} isDisabled={Boolean(unavailable)} label={item.item}
+                description={<Text type="supporting" color="inherit">{item.size}, with {money(item.minimum)} or more paid.{unavailable && ` ${unavailable}.`}</Text>}
+                endContent={<Text color="inherit" hasTabularNumbers textWrap="nowrap">{points(item.cost)} points</Text>}
+              />
+            );
+          })}
+        </RadioList>
+      ) : <Text as="p" color="secondary">To use a reward, {firstName} first links their account by email. This sale can still earn points.</Text>)}
+      {redeem && !claim && selected && (
+        <VStack gap={4}>
+          <Text as="p">{firstName} approves this on their phone. {points(selected.cost)} points are held once they do.</Text>
+          {problem}
+          <HStack><Button variant="primary" size="lg" label={claimDraft && !working ? "Retry same request" : "Request customer approval"} isLoading={busy === "request"} isDisabled={working && busy !== "request"} onClick={requestReward} /></HStack>
+        </VStack>
+      )}
+      {claimView}
+    </>
+  );
+
+  const daily = outletObject.numbering === "daily";
+  const receiptView = showReceipt && (
+    <VStack as="section" ref={posField} tabIndex={-1} aria-label="POS receipt" gap={6}>
+      <Divider />
+      <PageSection title="Receipt" description="Take payment in the POS first, then copy the number from its receipt.">
+        <form method="post" noValidate onSubmit={submitReceipt}>
+          <VStack gap={4}>
+            <Grid columns={{ minWidth: 200, repeat: "fit" }} gap={4}>
+              <TextInput ref={receiptField} label="POS receipt number" isRequired size="lg" value={receipt} hasSpellCheck={false} autoComplete="off" status={status("receipt")} onChange={(value) => { setReceipt(value.slice(0, 64)); settle("receipt"); }} />
+              {daily && <DateInput ref={dateField} label="Business date (IST)" isRequired size="lg" max={todayIST() as IsoDate} value={(date || undefined) as IsoDate | undefined} status={status("date")} onChange={(value) => { setDate(value ?? ""); settle("date"); }} />}
+              {daily && <TextInput ref={seriesField} label="Receipt series" isRequired size="lg" value={series} placeholder="TILL1" autoCapitalize="characters" hasSpellCheck={false} autoComplete="off" status={status("series")} onChange={(value) => { setSeries(value.toUpperCase().slice(0, 20)); settle("series"); }} />}
+            </Grid>
+            {problem}
+            <HStack><Button type="submit" variant="primary" size="lg" label="Save loyalty sale" isDisabled={working} /></HStack>
+          </VStack>
+        </form>
+      </PageSection>
+    </VStack>
+  );
+
+  const entryView = (
+    <>
+      <form method="post" noValidate onSubmit={lookup}>
+        <VStack gap={3}>
+          <TextInput
+            ref={phoneField} label="Mobile number" size="lg" width="100%" type="tel" inputMode="tel" autoComplete="off" hasAutoFocus placeholder="98765 43210"
+            value={phone} isDisabled={locked || busy === "register"} status={status("phone")} onChange={(value) => { setPhone(value); clearLookup(); }}
+          />
+          <HStack><Button type="submit" size="lg" variant={customer || searched ? "secondary" : "primary"} label="Find customer" isLoading={busy === "lookup"} isDisabled={locked || (working && busy !== "lookup")} /></HStack>
+        </VStack>
+      </form>
+      {!customer && !searched && problem}
+      {searched && !customer && (
+        <>
+          <Divider />
+          <PageSection title="New customer" description="No one has joined with this number yet.">
+            <form method="post" noValidate onSubmit={register}>
+              <VStack gap={4}>
+                <Grid columns={{ minWidth: 220 }} gap={4}>
+                  <TextInput ref={nameField} label="Customer name" isRequired hasAutoFocus autoComplete="off" value={name} isDisabled={working} status={status("name")} onChange={(value) => { setName(value.slice(0, 100)); settle("name"); }} />
+                  <TextInput ref={emailField} label="Email" isOptional type="email" autoComplete="off" description="Used to make a code that links their account" value={email} isDisabled={working} status={status("email")} onChange={(value) => { setEmail(value.slice(0, 254)); settle("email"); }} />
+                </Grid>
+                <Card variant="muted">
+                  <VStack gap={2}>
+                    <Heading level={3}>Read this to the customer</Heading>
+                    <Text as="p">{cafe.name} uses your name, mobile number and eligible bills to track points at its outlets. Joining is optional, and you can buy without joining. A verified email lets you see your points and approve rewards. To see or correct your information, leave the programme or have your details erased, ask the restaurant owner or use Account.</Text>
+                  </VStack>
+                </Card>
+                <CheckboxInput ref={consentField} label="The customer agreed to join the loyalty programme." value={consent} isDisabled={working} status={status("consent")} onChange={(checked) => { setConsent(checked); settle("consent"); }} />
+                {problem}
+                <HStack><Button type="submit" variant="primary" size="lg" label="Add customer" isLoading={busy === "register"} /></HStack>
+              </VStack>
             </form>
-            {customer && <div className="loyal-identity" style={{ marginTop: 15 }}><span className="loyal-initials" aria-hidden="true">{initials(customer.name)}</span><div><b>{customer.name}</b><p className="loyal-muted">Mobile ending {customer.last4} · {customer.linked ? "Portal linked" : "Portal not linked"}</p></div></div>}
-          </section>
-          {searched && !customer && <section className="loyal-panel">
-            <PanelTitle icon={UserRound} title="Register a customer">No loyalty account matched this mobile number.</PanelTitle>
-            <form method="post" className="loyal-form" onSubmit={register}>
-              <label className="loyal-field">Customer name<input className="loyal-input" required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} disabled={Boolean(busy)} /></label>
-              <label className="loyal-field"><span>Customer email <small>Optional · for portal linking</small></span><input className="loyal-input" type="email" autoComplete="off" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} disabled={Boolean(busy)} /></label>
-              <details className="loyal-muted"><summary className="cursor-pointer font-semibold">Before enrolling · read to the customer</summary><p>{cafe.name} uses your name, mobile number and eligible bills to track points at its outlets. Joining is optional. A verified email lets you view and approve rewards. Ask the café owner or use Account to access or correct your information, leave the programme or request erasure. You can still purchase without joining.</p></details>
-              <label className="loyal-check"><input type="checkbox" required checked={consent} onChange={(event) => setConsent(event.target.checked)} disabled={Boolean(busy)} />The customer agreed to join the loyalty program.</label>
-              <div><button className="loyal-btn" disabled={Boolean(busy)}>{busy === "register" ? "Registering…" : "Register customer"}</button></div>
-            </form>
-          </section>}
-          {customer?.code && <section className="loyal-panel loyal-form"><PanelTitle icon={Sparkles} title="Portal invitation">Show this one-time code to the customer in person. It expires after 15 minutes.</PanelTitle><strong className="loyal-code">{customer.code}</strong><p className="loyal-muted">They can verify their email at <Link href="/my/link" className="underline">/my/link</Link> and enter this code. A linked account can approve rewards on their phone.</p></section>}
-          {customer && <section className="loyal-panel loyal-form">
-            <PanelTitle icon={Gift} title="Earn or redeem">Choose how to apply loyalty to this purchase.</PanelTitle>
-            <label className="loyal-field"><span>Paid subtotal (₹)</span><input className="loyal-input" inputMode="decimal" placeholder="0.00" value={subtotal} onChange={(event) => { setSubtotal(event.target.value); setReward(""); }} disabled={locked} aria-invalid={Boolean(subtotal && amount === null)} aria-describedby="paid-subtotal-hint" /><small id="paid-subtotal-hint">{subtotal && amount === null ? "Enter ₹0.01 to ₹10,00,000 using up to two decimal places." : "Enter the paid items before tax, excluding the free item."}</small></label>
-            <fieldset className="loyal-rewards" disabled={locked}><legend>Loyalty for this sale</legend>
-              <label className="loyal-reward"><input type="radio" name="loyalty-mode" checked={!redeem} onChange={() => setRedeem(false)} /><div><strong>Earn points only</strong><span>Save the purchase from your POS receipt.</span></div></label>
-              <label className="loyal-reward"><input type="radio" name="loyalty-mode" checked={redeem} onChange={() => { setRedeem(true); setReceipt(""); setSeries(""); setDate(todayIST()); }} disabled={!customer.linked || !activeRewards.some((item) => item.active)} /><div><strong>Redeem a free item</strong><span>{!customer.linked ? "Requires a linked customer portal." : "The customer approves using their portal."}</span></div></label>
-            </fieldset>
-            {redeem && !claim && <fieldset className="loyal-rewards" disabled={Boolean(claimDraft)}><legend>Choose one reward</legend>{activeRewards.filter((item) => item.active).map((item) => {
-              const unavailable = customer.available < item.cost ? "More available points needed" : amount === null ? "Enter the paid subtotal" : amount < item.minimum ? "Paid subtotal below minimum" : "";
-              return <label className="loyal-reward" key={item.version}><input name="reward" type="radio" checked={reward === item.version} disabled={Boolean(unavailable)} onChange={() => setReward(item.version)} /><div><RewardCopy reward={item} />{unavailable && <span className="loyal-reward-note">{unavailable}</span>}</div><em>{item.cost} pts</em></label>;
-            })}</fieldset>}
-            {redeem && !claim && selected && <div><button className="loyal-btn" onClick={requestReward} disabled={Boolean(busy)}>{busy === "request" ? "Sending request…" : claimDraft ? "Retry same request" : "Request customer approval"}</button></div>}
-            {claim && <div className="loyal-detail">
-              <div className="loyal-actions"><Status status={claim.status} />{claimWaiting && <Countdown expires={claim.expires} />}</div>
-              {claimWaiting && <Notice tone="info">Ask the customer to open their loyalty portal and approve {claim.item} within three minutes. Keep the free item out of the POS until approval.</Notice>}
-              {pollError && claimWaiting && <Notice>Reconnecting to check approval status…</Notice>}
-              {claimApproved && <Notice tone="good">Customer approved {claim.item}. Add one free item to the POS, take payment there, and enter the receipt below.</Notice>}
-              <div className="loyal-actions">
-                {claim.status==="completed" && <button className="loyal-btn-alt" onClick={nextSale}>Already recorded · New checkout</button>}
-                {claimWaiting && <button className="loyal-btn-alt" onClick={cancelClaim} disabled={Boolean(busy)}>Cancel request</button>}
-                {!activeClaim && claim.status!=="completed" && <button className="loyal-btn-alt" onClick={continueEarning}>Continue earn-only</button>}
-                {claimApproved && (cafe.role === "owner" ? <Link href="/protected/owner/recovery" className="loyal-btn-alt">Resolve interrupted checkout</Link> : <p className="loyal-muted">If checkout is interrupted, ask the owner to review the reservation.</p>)}
+          </PageSection>
+        </>
+      )}
+      {customerView}
+      {receiptView}
+      {customer && !showReceipt && !claim && !(redeem && selected) && problem}
+    </>
+  );
+
+  return (
+    <VStack gap={8}>
+      <PageHeader title="Checkout">
+        {outlets.length > 1
+          ? <Selector label="Outlet" width={220} value={outlet} isDisabled={locked || busy === "register"} options={outlets.map((item) => ({ value: item.id, label: item.name }))} onChange={(value) => { if (!value || value === outlet) return; setOutlet(value); clearLookup(); }} />
+          : <Text weight="semibold">{outletObject.name}</Text>}
+      </PageHeader>
+      <Stack direction={stacked ? "vertical" : "horizontal"} gap={8} vAlign={stacked ? undefined : "start"}>
+        <StackItem size="fill">
+          <VStack gap={6}>{recordedView || billView || entryView}</VStack>
+        </StackItem>
+        <StackItem as="aside" aria-label="Points for this sale" className={stacked ? s.strip : undefined} style={stacked ? undefined : { width: 320, flexShrink: 0, position: "sticky", top: "var(--spacing-6)" }}>
+          <MediaTheme mode="dark">
+            <div className={s.stage} data-open={Boolean(sale?.spent)}>
+              <div className={s.pictures}>
+                <Image src="/landing/dome-closed.webp" width={1200} height={900} alt="" unoptimized loading="eager" />
+                <Image src={`/landing/dome-${foodPicture(using?.item ?? "") === "coffee" ? "open" : "lifted"}.webp`} width={1200} height={900} alt="" unoptimized loading="eager" />
               </div>
-            </div>}
-          </section>}
-          {showReceipt && <section ref={posField} tabIndex={-1} aria-label="POS receipt" className="loyal-panel">
-            <PanelTitle icon={ReceiptText} title="Save POS receipt">Once payment is complete in the POS, add its receipt details here.</PanelTitle>
-            <form method="post" className="loyal-form" onSubmit={submitReceipt}>
-              <ReceiptFields daily={outletObject.numbering === "daily"} date={date} receipt={receipt} series={series} onDate={setDate} onReceipt={setReceipt} onSeries={setSeries} />
-              <div><button className="loyal-btn" disabled={Boolean(busy)}>Save loyalty sale <ArrowRight size={17} /></button></div>
-            </form>
-          </section>}
-        </>}
-      </div>
-      <aside className="loyal-stack" aria-label="Loyalty summary">
-        <section className="loyal-panel loyal-summary">
-          <PanelTitle icon={WalletCards} title={sale ? "Points recorded" : "Points preview"}>{reviewRate?.rate??activeRate} points per ₹100 paid</PanelTitle>
-          <p className="loyal-big">{(sale?.earned ?? (bill && reviewRate ? previewPoints(bill.amount,reviewRate.rate) : estimate)).toLocaleString("en-IN")}<span>points earned</span></p>
-          <p className="loyal-muted">New points become available tomorrow (IST).</p>
-          {confirmedBalance && <Balances balance={confirmedBalance} />}
-        </section>
-        {!customer && !sale && !bill && <section className="loyal-panel"><PanelTitle icon={Coffee} title="At the counter">Loyalty points are shared across {cafe.name} outlets. Use the existing POS for payment and receipts.</PanelTitle></section>}
-      </aside>
-    </div>
-  </div>;
+              <VStack gap={stacked ? 0 : 4} className={s.text}>
+                <Stack direction={stacked ? "horizontal" : "vertical"} gap={stacked ? 2 : 1} hAlign={stacked ? "between" : undefined} vAlign={stacked ? "center" : undefined}>
+                  <Heading level={stacked ? 4 : 2} accessibilityLevel={2}>{sale ? "Points recorded" : "This sale earns"}</Heading>
+                  <Text type={stacked ? "large" : "display-1"} weight={stacked ? "bold" : undefined} textWrap="nowrap" hasTabularNumbers><Rolling value={earning} /> {earning === 1 ? "point" : "points"}</Text>
+                </Stack>
+                <Text color="secondary">{rate} points per ₹100 paid</Text>
+                {!stacked && using && <Text as="p"><Text weight="semibold">{points(using.cost)} points</Text> {sale ? "used" : claimApproved ? "held" : "to be used"} for {using.item}</Text>}
+                {!stacked && balances && <><Divider />{balances}</>}
+                {!stacked && <><Divider /><Text as="p" color="secondary">New points can be used from tomorrow (IST).{!customer && !sale && !bill && ` Points work at every ${cafe.name} outlet. Payment and receipts stay in your POS.`}</Text></>}
+              </VStack>
+            </div>
+          </MediaTheme>
+        </StackItem>
+      </Stack>
+    </VStack>
+  );
 }

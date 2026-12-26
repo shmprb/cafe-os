@@ -1,26 +1,84 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { Pagination } from "@astryxdesign/core/Pagination";
+import { Table, useTableGroupedRows, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import type { Sale } from "@/lib/api";
-import { dateTime, money } from "./format";
+import { money } from "./format";
 import { Status } from "./ui";
 
-export function SalesTable({ sales, onSelect }: { sales: Sale[]; onSelect?: (sale: Sale) => void }) {
-  return <div className="loyal-table-wrap" tabIndex={0} role="region" aria-label="Transaction results"><table className="loyal-table">
-    <thead><tr><th scope="col">Receipt</th>{onSelect && <th scope="col">Customer</th>}<th scope="col">Paid subtotal</th><th scope="col">Points</th><th scope="col">Status</th>{onSelect && <th scope="col">Details</th>}</tr></thead>
-    <tbody>{sales.map((sale) => <tr key={sale.id}>
-      <td><strong>{sale.receipt}</strong><br/><small>{sale.outlet} · {dateTime(sale.at)}</small></td>
-      {onSelect && <td>{sale.name}</td>}
-      <td>{money(sale.eligible)}</td>
-      <td><strong>+{sale.earned}</strong>{sale.spent ? <><br /><small>−{sale.spent} · {sale.item}</small></> : null}</td>
-      <td><Status status={sale.status} /></td>
-      {onSelect && <td><button type="button" className="loyal-btn-alt" onClick={() => onSelect(sale)} aria-label={`View receipt ${sale.receipt}`}>View</button></td>}
-    </tr>)}</tbody>
-  </table></div>;
+const dayName = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+const clock = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+const figure = (value: number) => value.toLocaleString("en-IN");
+const dayOf = (sale: Sale) => dayName.format(new Date(sale.at));
+
+function Points({ sale }: { sale: Sale }) {
+  return (
+    <VStack hAlign="end">
+      <Text weight="semibold" hasTabularNumbers>+{figure(sale.earned)}</Text>
+      {sale.spent > 0 && <Text type="supporting" color="secondary" hasTabularNumbers>−{figure(sale.spent)} {sale.item}</Text>}
+    </VStack>
+  );
+}
+
+/** Sales in day groups: a table where there is room, a list of the same rows on a phone. */
+export function SalesTable({ sales, onSelect, selected }: { sales: Sale[]; onSelect: (sale: Sale) => void; selected?: string }) {
+  const narrow = useMediaQuery("(max-width: 767px)");
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const grouped = useTableGroupedRows<Sale>({
+    data: sales, groupBy: dayOf, collapsedGroups: closed, getRowKey: (sale) => sale.id,
+    onToggleGroup: (day) => setClosed((current) => {
+      const next = new Set(current);
+      if (!next.delete(day)) next.add(day);
+      return next;
+    }),
+    renderGroupHeader: (day) => <Text weight="semibold">{day}</Text>,
+  });
+
+  if (narrow) return (
+    <VStack gap={6}>
+      {[...new Set(sales.map(dayOf))].map((day) => (
+        <List key={day} hasDividers edge="flush" header={<Text weight="semibold">{day}</Text>}>
+          {sales.filter((sale) => dayOf(sale) === day).map((sale) => (
+            <ListItem
+              key={sale.id} align="start" isSelected={selected === sale.id} onClick={() => onSelect(sale)}
+              label={<Text weight="semibold" wordBreak="break-word">{sale.receipt}</Text>}
+              description={
+                <VStack gap={1} hAlign="start">
+                  <Text type="supporting" color="secondary">{[sale.name, clock.format(new Date(sale.at)), sale.outlet].join(", ")}</Text>
+                  {sale.status !== "completed" && <Status status={sale.status} />}
+                </VStack>
+              }
+              endContent={<VStack hAlign="end"><Text hasTabularNumbers>{money(sale.eligible)}</Text><Points sale={sale} /></VStack>}
+            />
+          ))}
+        </List>
+      ))}
+    </VStack>
+  );
+
+  const columns: TableColumn<Sale>[] = [
+    { key: "at", header: "Time (IST)", renderCell: (sale) => <Text hasTabularNumbers textWrap="nowrap">{clock.format(new Date(sale.at))}</Text> },
+    { key: "receipt", header: "Receipt", renderCell: (sale) => <Button size="sm" label={`View receipt ${sale.receipt}`} aria-expanded={selected === sale.id} onClick={() => onSelect(sale)}>{sale.receipt}</Button> },
+    { key: "name", header: "Customer", renderCell: (sale) => <Text weight="semibold">{sale.name}</Text> },
+    { key: "outlet", header: "Outlet" },
+    { key: "eligible", header: "Paid subtotal", align: "end", renderCell: (sale) => <Text hasTabularNumbers>{money(sale.eligible)}</Text> },
+    { key: "earned", header: "Points", align: "end", renderCell: (sale) => <Points sale={sale} /> },
+    { key: "status", header: "Status", renderCell: (sale) => <Status status={sale.status} /> },
+  ];
+  return <Table data={grouped.data} idKey={grouped.idKey} columns={columns} plugins={{ grouped: grouped.plugin }} hasHover aria-label="Transaction results" />;
 }
 
 export function Pager({ page, next, disabled, onChange }: { page: number; next: boolean; disabled?: boolean; onChange: (page: number) => void }) {
   if (page === 0 && !next) return null;
-  return <nav className="loyal-actions" aria-label="Result pages">
-    <button type="button" className="loyal-btn-alt" disabled={!page || disabled} onClick={() => onChange(page - 1)}>Previous</button>
-    <span className="loyal-muted">Page {page + 1}</span>
-    <button type="button" className="loyal-btn-alt" disabled={!next || disabled} onClick={() => onChange(page + 1)}>Next</button>
-  </nav>;
+  return (
+    <HStack hAlign="end">
+      <Pagination label="Result pages" variant="compact" page={page + 1} hasMore={next} isDisabled={disabled} onChange={(value) => onChange(value - 1)} />
+    </HStack>
+  );
 }

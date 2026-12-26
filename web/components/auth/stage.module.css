@@ -1,0 +1,22 @@
+/* The dark stage beside the sign-in form, and the lift when setup ends. */
+.frame { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); }
+.side { display: none; }
+.stage {
+  height: 100%; display: grid; place-items: center; overflow: clip;
+  background: radial-gradient(60% 45% at 50% 58%, var(--color-background-gray), transparent), var(--color-background-body);
+}
+.pictures { position: relative; width: min(88%, 40rem); aspect-ratio: 4 / 3; mask: linear-gradient(#000 82%, transparent), linear-gradient(90deg, transparent, #000 18% 82%, transparent); mask-composite: intersect; }
+.pictures img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.finish { overflow: clip; border-radius: var(--radius-container); }
+.finish .pictures { width: min(100%, 26rem); }
+
+.closed { opacity: 0; animation: leave var(--duration-fast) var(--ease-standard); }
+.open { animation: lift var(--duration-medium-max) var(--ease-entrance); }
+@keyframes leave { from { opacity: 1; } }
+@keyframes lift { from { opacity: 0; transform: translateY(12%); } }
+
+@media (min-width: 960px) {
+  .frame[data-stage] { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+  .side { display: block; position: sticky; top: 0; height: 100dvh; }
+}
+@media (prefers-reduced-motion: reduce) { .closed, .open { animation: none; } }

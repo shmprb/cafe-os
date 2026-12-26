@@ -1,18 +1,16 @@
 import { Suspense } from "react";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { redirect } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
 import { createFounderClient } from "@/lib/supabase/founder";
 import { founderDestination } from "@/lib/site";
 import { SignOut } from "@/components/layout/sign-out";
+import { AuthCard, AuthFrame } from "@/components/auth/frame";
 import { MfaForm } from "@/components/auth/mfa-form";
 import { FounderLogin } from "./login";
-import { CoffeeHouse } from "./coffee-house";
-import "../auth/auth.css";
-import "./sign-in.css";
 
 export const metadata = {
   title: "Founder sign in",
-  description: "Private access to the Motherboard founder workspace.",
+  description: "Private access to the Maître founder workspace.",
   robots: { index: false, follow: false },
 };
 
@@ -28,11 +26,11 @@ async function Access({ searchParams }: Props) {
   const access = await db.rpc("cafe_admin_access");
   if (access.data && !access.error) redirect(destination);
   if (access.error?.message !== "MFA_REQUIRED") {
-    return <div className="stack">
-      <h1>Founder access required</h1>
-      <p>This account could not be verified as an approved founder. Sign out to try another account.</p>
-      <SignOut />
-    </div>;
+    return (
+      <AuthCard title="Founder access not confirmed" description="We could not confirm that this account is an approved founder. Sign out, then sign in with an approved account.">
+        <div><SignOut /></div>
+      </AuthCard>
+    );
   }
   const factors = await db.auth.mfa.listFactors();
   return <MfaForm
@@ -44,16 +42,7 @@ async function Access({ searchParams }: Props) {
 }
 
 export default function SignIn(props: Props) {
-  return <main className="founder-entry">
-    <div className="founder-art">
-      <div className="founder-wordmark"><ShieldCheck aria-hidden="true" size={32} /> Motherboard</div>
-      <CoffeeHouse />
-    </div>
-    <section className="founder-entry-main" aria-label="Founder access">
-      <div className="founder-entry-content">
-        <Suspense fallback={<p role="status">Checking founder access…</p>}><Access {...props} /></Suspense>
-      </div>
-      <footer><span aria-hidden="true" />Local preview · Fictional records</footer>
-    </section>
-  </main>;
+  return <AuthFrame founder>
+    <Suspense fallback={<Spinner label="Checking founder access…" />}><Access {...props} /></Suspense>
+  </AuthFrame>;
 }

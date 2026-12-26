@@ -2,53 +2,46 @@ import { expect, test } from "@playwright/test";
 import { buyer } from "./buyer";
 import { localCode } from "./mail";
 
-test("team login presents Motherboard welcome, actions, footer links and OTP toggle", async ({ page }) => {
+test("team login presents its heading, actions, footer links and OTP toggle", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.name));
 
   await page.goto("/auth/login?next=%2Fonboarding%3Fkind%3Dstaff");
-  await expect(page.locator(".auth-login")).toBeVisible();
-  await expect(page.locator(".auth-tabs")).toHaveCount(0);
-  await expect(page.locator(".auth-icon")).toHaveCount(0);
+  await expect(page.getByRole("tablist")).toHaveCount(0);
 
-  const welcome = page.locator("header.auth-welcome");
-  await expect(welcome).toBeVisible();
-  const avatar = welcome.locator("span.auth-avatar");
-  await expect(avatar).toHaveAttribute("aria-hidden", "true");
-  await expect(avatar).toHaveText("");
-  await expect(welcome.locator("h1 br")).toHaveCount(1);
-  await expect(welcome.locator("h1")).toContainText("Welcome back!");
-  await expect(welcome.locator("h1")).toContainText("Happy to serve you again.");
+  const heading = page.locator("header");
+  await expect(heading.getByRole("heading", { level: 1, name: "Sign in", exact: true })).toBeVisible();
+  await expect(heading).toContainText("For restaurant owners and staff.");
+  await expect(page.getByRole("link", { name: "Maître home" }).locator("svg")).toHaveAttribute("aria-hidden", "true");
 
   const email = page.getByLabel("Email address");
   const password = page.locator('input[name=password]');
-  await expect(email).toHaveAttribute("placeholder", "Enter registered email");
-  await expect(password).toHaveAttribute("placeholder", "Password");
+  await expect(email).toHaveAttribute("placeholder", "name@example.com");
+  await expect(password).toHaveAccessibleName("Password");
   await expect(password).toHaveAttribute("type", "password");
 
-  await page.getByRole("button", { name: "Show password" }).click();
+  await page.getByRole("checkbox", { name: "Show password" }).check();
   await expect(password).toHaveAttribute("type", "text");
-  await page.getByRole("button", { name: "Hide password" }).click();
+  await page.getByRole("checkbox", { name: "Show password" }).uncheck();
   await expect(password).toHaveAttribute("type", "password");
 
-  const actions = page.locator(".auth-actions");
-  const otpButton = actions.getByRole("button", { name: "Login with OTP instead" });
+  const otpButton = page.getByRole("button", { name: "Email me a code instead" });
   await expect(otpButton).toHaveAttribute("type", "button");
-  await expect(actions.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/auth/forgot-password");
+  await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/auth/forgot-password");
 
-  const primary = page.getByRole("button", { name: "Login to your Motherboard account", exact: true });
+  const primary = page.getByRole("button", { name: "Sign in", exact: true });
   await expect(primary).toBeVisible();
   await expect(primary.locator("svg")).toHaveCount(0);
 
-  const footer = page.locator(".auth-alt").filter({ hasText: "Don't have an account?" });
-  await expect(footer).toContainText("Don't have an account? Sign up");
-  await expect(footer.getByRole("link", { name: "Sign up", exact: true })).toHaveAttribute("href", "/auth/sign-up?kind=staff");
+  const footer = page.getByRole("paragraph").filter({ hasText: "Have an invitation?" });
+  await expect(footer).toContainText("Have an invitation? Create your account");
+  await expect(footer.getByRole("link", { name: "Create your account", exact: true })).toHaveAttribute("href", "/auth/sign-up?kind=staff");
   const customerLink = page.getByRole("link", { name: "Customer sign in" });
   await expect(customerLink).toHaveAttribute("href", "/auth/login?area=customer");
   expect(
     await page.evaluate(() => {
-      const footerText = [...document.querySelectorAll(".auth-alt")].find((element) =>
-        element.textContent?.includes("Don't have an account?"),
+      const footerText = [...document.querySelectorAll("p")].find((element) =>
+        element.textContent?.includes("Have an invitation?"),
       );
       const customer = [...document.querySelectorAll("a")].find((element) => element.textContent === "Customer sign in");
       return Boolean(
@@ -61,12 +54,12 @@ test("team login presents Motherboard welcome, actions, footer links and OTP tog
 
   await email.fill("owner@example.test");
   await otpButton.click();
-  await expect(page.locator(".auth-login")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   await expect(page.locator("input[name=password]")).toHaveCount(0);
   await expect(email).toHaveValue("owner@example.test");
-  await expect(page.getByRole("button", { name: "Login with OTP instead" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Login with password instead" }).click();
-  await expect(page.locator("input[name=password]")).toHaveAttribute("placeholder", "Password");
+  await expect(page.getByRole("button", { name: "Email me a code instead" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Use my password instead" }).click();
+  await expect(page.locator("input[name=password]")).toHaveAccessibleName("Password");
   await expect(page.getByLabel("Email address")).toHaveValue("owner@example.test");
   expect(errors).toEqual([]);
 });
@@ -75,12 +68,12 @@ test("team login OTP verifies an existing account and keeps its destination", as
   const person = await buyer(true);
   await page.goto("/protected/checkout");
   await expect(page).toHaveURL(/\/auth\/login\?next=%2Fprotected%2Fcheckout$/);
-  await expect(page.locator(".auth-login")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
 
   await page.locator('input[name=email]').fill(person.staffEmail);
-  await page.getByRole("button", { name: "Login with OTP instead" }).click();
+  await page.getByRole("button", { name: "Email me a code instead" }).click();
   await expect(page.locator("input[name=password]")).toHaveCount(0);
-  await page.getByRole("button", { name: "Login to your Motherboard account", exact: true }).click();
+  await page.getByRole("button", { name: "Email me a code", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await expect(page.getByText(person.staffEmail, { exact: false })).toBeVisible();
   await page.getByLabel("6-digit code").fill(await localCode(person.staffEmail, "sign-in code"));
@@ -91,51 +84,43 @@ test("team login OTP verifies an existing account and keeps its destination", as
 
 test("signup form validates name and Indian mobile digits and moves invitation type to step two", async ({ page }) => {
   await page.goto("/auth/sign-up");
-  await expect(page.locator(".auth-signup")).toBeVisible();
-  const intro = page.locator("header.auth-intro");
-  await expect(intro).toBeVisible();
-  await expect(intro.locator("h1")).toContainText("Get Started - It's Free");
-  await expect(intro.locator("h1 em")).toHaveText("It's Free");
-  await expect(intro.locator("p")).toHaveText("Take the first step towards growing your business");
-  await expect(page.locator(".auth-tabs")).toHaveCount(0);
-  await expect(page.getByLabel("Invitation type")).toHaveCount(0);
+  const intro = page.locator("header");
+  await expect(intro.getByRole("heading", { level: 1, name: "Create your account", exact: true })).toBeVisible();
+  await expect(intro.locator("p")).toHaveText("Maître is by invitation. Use the email address your invitation was sent to and keep the code ready for the next step.");
+  await expect(page.getByRole("list", { name: "Creating your account" }).locator("[aria-current=step]")).toHaveText("Your details");
+  await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Invitation type" })).toHaveCount(0);
   await expect(page.getByLabel("Invitation code")).toHaveCount(0);
 
-  const fullName = page.getByLabel("Full Name");
-  const email = page.getByLabel("Email", { exact: true });
-  const mobile = page.getByLabel("Mobile Number");
+  const fullName = page.getByLabel("Full name");
+  const email = page.getByLabel("Email address", { exact: true });
+  const mobile = page.getByLabel("Mobile number");
   const password = page.locator('input[name=password]');
-  await expect(fullName).toHaveAttribute("placeholder", "First & last name");
-  await expect(fullName).toHaveAttribute("required", "");
-  await expect(email).toHaveAttribute("placeholder", "Enter email");
-  await expect(email).toHaveAttribute("required", "");
-  await expect(mobile).toHaveAttribute("placeholder", "Enter mobile number");
+  await expect(fullName).toHaveAttribute("autocomplete", "name");
+  await expect(fullName).toHaveAttribute("aria-required", "true");
+  await expect(email).toHaveAttribute("placeholder", "name@example.com");
+  await expect(email).toHaveAttribute("aria-required", "true");
+  await expect(mobile).toHaveAttribute("autocomplete", "tel");
   await expect(mobile).toHaveAttribute("type", "tel");
-  await expect(mobile).toHaveAttribute("required", "");
-  await expect(password).toHaveAttribute("placeholder", "Create a safe password");
-  await expect(password).toHaveAttribute("minlength", "10");
-  await expect(password).toHaveAttribute("required", "");
-  await expect(page.getByText("At least 10 characters, but longer is better")).toBeVisible();
+  await expect(mobile).toHaveAttribute("aria-required", "true");
+  await expect(password).toHaveAttribute("autocomplete", "new-password");
+  await expect(password).toHaveAttribute("aria-required", "true");
+  await expect(page.getByText("At least 10 characters. Longer is safer.")).toBeVisible();
 
-  const phone = page.locator("div.auth-phone");
-  await expect(phone).toHaveAttribute("data-dial", "+91");
-  const dial = phone.getByRole("combobox", { name: /country/i });
-  await expect(dial).toHaveValue("+91");
-  const options = await dial.locator("option").evaluateAll((elements) =>
-    elements.map((element) => ({
-      value: (element as HTMLOptionElement).value,
-      text: element.textContent,
-    })),
-  );
+  const dial = page.getByRole("combobox", { name: /country/i });
+  await expect(dial).toHaveText("+91");
+  await dial.click();
+  const options = await page.getByRole("option").allTextContents();
   expect(options.length).toBeGreaterThan(2);
-  expect(options[0]).toEqual({ value: "+91", text: "+91" });
-  expect(options.map((option) => option.value)).toEqual(expect.arrayContaining(["+1", "+44", "+971"]));
-  await dial.selectOption("+44");
-  await expect(phone).toHaveAttribute("data-dial", "+44");
-  await dial.selectOption("+91");
-  await expect(phone).toHaveAttribute("data-dial", "+91");
+  expect(options[0]).toMatch(/^\+91(?!\d)/);
+  for (const code of ["+1", "+44", "+971"]) await expect(page.getByRole("option").filter({ has: page.getByText(code, { exact: true }) })).toHaveCount(1);
+  await page.getByRole("option").filter({ hasText: "+44" }).click();
+  await expect(dial).toHaveText("+44");
+  await dial.click();
+  await page.getByRole("option").filter({ hasText: "+91" }).click();
+  await expect(dial).toHaveText("+91");
 
-  const primary = page.getByRole("button", { name: "Sign up today for free", exact: true });
+  const primary = page.getByRole("button", { name: "Continue", exact: true });
   await expect(primary).toBeVisible();
   await expect(primary.locator("svg")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/auth/login");
@@ -145,32 +130,39 @@ test("signup form validates name and Indian mobile digits and moves invitation t
   await mobile.fill("9000000102");
   await password.fill("LocalCafeDemo26!");
   await primary.click();
-  await expect(page.locator("form.auth-form").getByRole("alert")).toContainText(/full name/i);
-  await expect(page.getByLabel("Invitation type")).toHaveCount(0);
+  await expect(fullName).toHaveAccessibleDescription(/full name/i);
+  await expect(fullName).toBeFocused();
+  await expect(page.getByRole("radiogroup", { name: "Invitation type" })).toHaveCount(0);
 
   await fullName.fill("  Fictional Owner  ");
   await mobile.fill("12345");
   await primary.click();
-  await expect(page.locator("form.auth-form").getByRole("alert")).toContainText(/10-digit mobile/i);
-  await expect(page.getByLabel("Invitation type")).toHaveCount(0);
+  await expect(mobile).toHaveAccessibleDescription(/10-digit mobile/i);
+  await expect(page.getByRole("radiogroup", { name: "Invitation type" })).toHaveCount(0);
 
   await mobile.fill("9000000102");
+  await password.fill("Short12!!");
+  await primary.click();
+  await expect(password).toHaveAccessibleDescription(/Use at least 10 characters/);
+  await expect(page.getByRole("radiogroup", { name: "Invitation type" })).toHaveCount(0);
+
+  await password.fill("LocalCafeDemo26!");
   await primary.click();
   await expect(page.getByRole("heading", { name: "Enter your invitation code" })).toBeVisible();
-  await expect(page.getByLabel("Invitation type")).toHaveValue("owner");
+  await expect(page.getByRole("radiogroup", { name: "Invitation type" }).getByLabel("Owner")).toBeChecked();
   await expect(page.getByLabel("Invitation code")).toBeVisible();
   const order = await page.evaluate(() => {
-    const fields = [...document.querySelectorAll(".auth-form .field")];
+    const fields = [...document.querySelectorAll("form [role=radiogroup], form input[name=invite]")];
     return {
-      type: fields.findIndex((field) => field.textContent?.includes("Invitation type")),
-      code: fields.findIndex((field) => field.textContent?.includes("Invitation code")),
+      type: fields.findIndex((field) => field.getAttribute("role") === "radiogroup"),
+      code: fields.findIndex((field) => field.getAttribute("name") === "invite"),
     };
   });
   expect(order.type).toBeGreaterThanOrEqual(0);
   expect(order.type).toBeLessThan(order.code);
 
   await page.getByRole("button", { name: "Edit account details" }).click();
-  await expect(page.getByLabel("Full Name")).toHaveValue("  Fictional Owner  ");
-  await expect(page.getByLabel("Email", { exact: true })).toHaveValue("signup-validation@example.test");
-  await expect(page.getByLabel("Mobile Number")).toHaveValue("9000000102");
+  await expect(page.getByLabel("Full name")).toHaveValue("  Fictional Owner  ");
+  await expect(page.getByLabel("Email address", { exact: true })).toHaveValue("signup-validation@example.test");
+  await expect(page.getByLabel("Mobile number")).toHaveValue("9000000102");
 });

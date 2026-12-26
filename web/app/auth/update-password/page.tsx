@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { createClient } from "@/lib/supabase/server";
 import { UpdatePassword } from "@/components/auth/update-password";
 import { recoveryNeedsMfa } from "@/components/auth/policy";
@@ -26,5 +27,5 @@ async function Recovery() {
 }
 
 export default function Page() {
-  return <Suspense fallback={<p role="status">Loading password reset.</p>}><Recovery /></Suspense>;
+  return <Suspense fallback={<Spinner label="Opening password reset…" />}><Recovery /></Suspense>;
 }

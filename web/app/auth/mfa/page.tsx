@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { authDestination } from "@/components/auth/destinations";
@@ -18,5 +19,5 @@ async function Mfa({ searchParams }: { searchParams: Promise<{ next?: string }> 
 }
 
 export default function Page({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  return <Suspense fallback={<p role="status">Loading two-step verification…</p>}><Mfa searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<Spinner label="Opening two-step verification…" />}><Mfa searchParams={searchParams} /></Suspense>;
 }

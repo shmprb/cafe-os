@@ -1,1 +1,5 @@
-export default function Loading(){return <p className="loading" role="status">Opening your workspace…</p>}
+import { Spinner } from "@astryxdesign/core/Spinner";
+
+export default function Loading() {
+  return <Spinner label="Loading" />;
+}

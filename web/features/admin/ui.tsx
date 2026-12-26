@@ -1,68 +1,74 @@
-import { AlertCircle, ArrowUpRight, History } from "lucide-react";
-import Link from "next/link";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
+import { VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
 import type { Activity } from "./types";
 
+const timeZone = "Asia/Kolkata";
 export const formatCount = (n: number) => new Intl.NumberFormat("en-IN").format(n);
+export const countOf = (n: number, one: string, many = one + "s") => `${formatCount(n)} ${n === 1 ? one : many}`;
 export const dateLabel = (value: string) =>
-  new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(new Date(value));
+  new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone }).format(new Date(value));
+export const shortDate = (value: string) =>
+  new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone }).format(new Date(value));
 export const timeLabel = (value: string) =>
-  new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(
-    new Date(value),
-  );
+  new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(value));
 export const moneyLabel = (paise: number) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(paise / 100);
-export const reviewLabel = (status: string) =>
-  ({
-    unsubmitted: "Not submitted",
-    pending: "Pending review",
-    reviewed: "Manually reviewed",
-    needs_changes: "Needs corrections",
-  })[status] ?? status;
-export const activityLabel = (value: string) => value.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", trailingZeroDisplay: "stripIfInteger" }).format(paise / 100);
+export const words = (value: string) => value.replace(/[_-]/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-export function Badge({
-  children,
-  tone = "neutral",
-}: {
-  children: React.ReactNode;
-  tone?: "neutral" | "good" | "warning";
-}) {
-  return <span className={`admin-badge admin-badge-${tone}`}>{children}</span>;
+const reviews = {
+  unsubmitted: ["Not submitted", "neutral"],
+  pending: ["To review", "warning"],
+  reviewed: ["Manually reviewed", "success"],
+  needs_changes: ["Needs corrections", "error"],
+} as const;
+
+export function Review({ status }: { status: string }) {
+  const [label, variant] = reviews[status as keyof typeof reviews] ?? [words(status), "neutral"];
+  return <Badge variant={variant} label={label} />;
 }
 
-export function AdminError({
-  message = "We couldn't load these records. Refresh the page to try again.",
-}: {
-  message?: string;
-}) {
-  return (
-    <div className="admin-error" role="alert">
-      <AlertCircle aria-hidden="true" size={21} />
-      <span>{message}</span>
-    </div>
-  );
+const actions: Record<string, string> = {
+  founder_inbox_viewed: "Inbox opened",
+  business_profile_viewed: "Business record opened",
+  founder_migrated: "Existing founder carried over",
+  founder_granted: "Founder access granted",
+  founder_added: "Founder added",
+  founder_revoked: "Founder access removed",
+  founder_removed: "Founder removed",
+  business_reviewed: "Manual review saved",
+  business_profile_saved: "Business details saved by the owner",
+  simulation_opt_in_changed: "Local simulation switched on or off",
+  purchase_simulated: "Simulated purchase",
+  subscription_active: "Simulated plan reactivated",
+  subscription_cancelled: "Simulated plan cancelled",
+};
+export const activityLabel = (action: string) => actions[action] ?? words(action);
+
+export function LoadError({ title = "These records did not load. Refresh the page to try again." }: { title?: string }) {
+  return <Banner status="error" role="alert" title={title} />;
 }
 
-export function ActivityList({ activity }: { activity: Activity[] }) {
-  if (!activity.length) return <p className="admin-muted">No recorded activity yet.</p>;
+/** One fact with a line that qualifies it. */
+export function Detail({ children, note }: { children: React.ReactNode; note: React.ReactNode }) {
+  return <VStack gap={0.5}><Text>{children}</Text><Text type="supporting" color="secondary">{note}</Text></VStack>;
+}
+
+export function ActivityList({ activity, empty }: { activity: Activity[]; empty: string }) {
+  if (!activity.length) return <Text as="p" color="secondary">{empty}</Text>;
   return (
-    <ul className="admin-activity-list">
+    <List hasDividers edge="flush">
       {activity.map((item) => (
-        <li key={item.id}>
-          <span className="admin-activity-icon">
-            <History size={17} aria-hidden="true" />
-          </span>
-          <div className="admin-activity-body">
-            <strong>{activityLabel(item.action)}</strong>
-            {item.organisation_id && item.business_name && (
-              <Link prefetch={false} href={`/admin/businesses/${item.organisation_id}`}>
-                {item.business_name} <ArrowUpRight size={13} aria-hidden="true" />
-              </Link>
-            )}
-          </div>
-          <time dateTime={item.occurred_at}>{timeLabel(item.occurred_at)}</time>
-        </li>
+        <ListItem
+          key={item.id}
+          label={activityLabel(item.action)}
+          description={item.organisation_id && item.business_name ? <Link href={`/admin/businesses/${item.organisation_id}`}>{item.business_name}</Link> : undefined}
+          endContent={<Text as="span" type="supporting" color="secondary"><time dateTime={item.occurred_at}>{timeLabel(item.occurred_at)}</time></Text>}
+        />
       ))}
-    </ul>
+    </List>
   );
 }

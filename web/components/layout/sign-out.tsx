@@ -2,14 +2,20 @@
 
 import { LogOut } from "lucide-react";
 import { useState } from "react";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
+import { SideNavItem } from "@astryxdesign/core/SideNav";
 import { createClient } from "@/lib/supabase/client";
 import { founderHost } from "@/lib/site";
 
-export function SignOut({ className = "button-secondary", customer = false }: { className?: string; customer?: boolean }) {
+/** Signs out on this device. `nav` draws it as a row in the side navigation. */
+export function SignOut({ customer = false, nav = false }: { customer?: boolean; nav?: boolean }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
 
   async function signOut() {
+    if (pending) return;
     setPending(true);
     setError(false);
     const result = await createClient().auth.signOut({ scope: "local" });
@@ -32,11 +38,10 @@ export function SignOut({ className = "button-secondary", customer = false }: { 
 
   return (
     <>
-      <button type="button" className={className} onClick={signOut} disabled={pending}>
-        <LogOut size={17} aria-hidden="true" />
-        {pending ? "Signing out." : "Sign out"}
-      </button>
-      {error && <p className="notice notice-error" role="alert">Could not sign out. Please try again.</p>}
+      {nav
+        ? <SideNavItem label="Sign out" icon={LogOut} onClick={signOut} isDisabled={pending} />
+        : <Button label="Sign out" icon={<Icon icon={LogOut} size="sm" color="inherit" />} onClick={signOut} isLoading={pending} />}
+      {error && <Banner status="error" title="Could not sign out. Please try again." />}
     </>
   );
 }

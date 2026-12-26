@@ -1,10 +1,10 @@
-# Motherboard
+# Maître
 
 Founders use a [separate local website](docs/super-admin.md) at [founder.localhost:3341](http://founder.localhost:3341/). The customer and café team website does not serve the founder console or inbox.
 
 Open **Marketing** in the owner workspace for loyalty cards, feedback, Google review links, referral vouchers, QR codes, messaging channels, automated offers and results. Run `npm.cmd run marketing -- --watch` from web alongside the local site for scheduled offers. See [marketing setup](docs/marketing.md). External messages stay local in preview.
 
-Motherboard runs loyalty and table ordering alongside a café's POS. The owner sets up outlets, staff, menu items, table QR codes, earning and free food or coffee rewards. Signed-in customers can scan a table QR to order and pay at the counter. Staff can place orders for customers, manage the kitchen queue and record loyalty at the counter. Customers sign in with a verified email to see points and approve a reward. Owners review reversals, corrections and interrupted checkouts with an authenticator.
+Maître runs loyalty and table ordering alongside a café's POS. The owner sets up outlets, staff, menu items, table QR codes, earning and free food or coffee rewards. Signed-in customers can scan a table QR to order and pay at the counter. Staff can place orders for customers, manage the kitchen queue and record loyalty at the counter. Customers sign in with a verified email to see points and approve a reward. Owners review reversals, corrections and interrupted checkouts with an authenticator.
 
 The current release is for local rehearsal with fictional records. See [pilot readiness](docs/pilot-readiness.md) before any real-customer use.
 
@@ -26,7 +26,7 @@ npm.cmd run dev -- --hostname 127.0.0.1
 
 Startup checks the published addresses, applies outstanding database updates and creates the public app settings in `.env.local`. Keep the separate, ignored `.env.<project>-private.local` file private and together with its local volume. Losing it prevents reuse of that volume. The sample loader can be run again after interruption. It preserves existing users and sales. See [private setup checks](docs/pilot-readiness.md#check-the-local-environment) if startup fails.
 
-Open [Motherboard](http://127.0.0.1:3000/auth/login). Use the fictional team password `LocalCafeDemo26!`. An owner sets up a two-step authenticator the first time. Choose **Customer sign in**, enter the customer email and read the six-digit code from the [local mail inbox](http://127.0.0.1:54324).
+Open [Maître](http://127.0.0.1:3000/auth/login). Use the fictional team password `LocalCafeDemo26!`. An owner sets up a two-step authenticator the first time. Choose **Customer sign in**, enter the customer email and read the six-digit code from the [local mail inbox](http://127.0.0.1:54324).
 
 | Email | Role |
 |---|---|
@@ -48,7 +48,7 @@ Customers must be signed in and linked to the café to order from a table QR. Th
 
 From a staff login, open **Orders** to find or register the customer, choose a table or counter/takeaway, add menu items and send the order. Staff can move an order through **Received → Preparing → Ready → Served**, cancel an unpaid order with a reason, and mark payment received at the counter.
 
-When an order is marked paid, Motherboard records a loyalty sale for the order total at the current earning rate, so the points become pending until the next day in India. Paid orders cannot be cancelled in the orders queue; handle payment or refund corrections in the café's POS and loyalty reversal flow. Table ordering does not take online payments.
+When an order is marked paid, Maître records a loyalty sale for the order total at the current earning rate, so the points become pending until the next day in India. Paid orders cannot be cancelled in the orders queue; handle payment or refund corrections in the café's POS and loyalty reversal flow. Table ordering does not take online payments.
 
 ### Invite an owner
 

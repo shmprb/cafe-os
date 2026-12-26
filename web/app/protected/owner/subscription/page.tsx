@@ -1,26 +1,19 @@
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { loadOwner } from "@/features/owner/access";
+import { FailedPage, LoadingPage } from "@/features/owner/states";
 import { Subscription } from "@/features/commerce/account";
+
 export const metadata = { title: "Subscription" };
+
 async function Account() {
   const { cafe } = await loadOwner();
   const db = await createClient();
-  const { data, error } = await db.rpc("cafe_owner_subscription", {
-    c: cafe.id,
-  });
-  if (error || !data)
-    return (
-      <p role="alert">
-        Unable to load subscription details. Refresh to try again.
-      </p>
-    );
+  const { data, error } = await db.rpc("cafe_owner_subscription", { c: cafe.id });
+  if (error || !data) return <FailedPage title="Subscription">The subscription did not load. Refresh the page to try again.</FailedPage>;
   return <Subscription initial={data} />;
 }
+
 export default function Page() {
-  return (
-    <Suspense fallback={<p className="loading">Loading subscription…</p>}>
-      <Account />
-    </Suspense>
-  );
+  return <Suspense fallback={<LoadingPage title="Subscription" label="Loading subscription" />}><Account /></Suspense>;
 }

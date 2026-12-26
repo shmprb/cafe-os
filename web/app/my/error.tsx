@@ -1,4 +1,21 @@
-"use client"
-export default function PortalError({reset}:{reset:()=>void}){
- return <main className="panel stack mx-auto my-8 max-w-lg" role="alert"><h1 className="panel-heading">Your loyalty account is temporarily unavailable</h1><p>Check your internet connection. Your points are saved with the café.</p><button className="button" onClick={reset}>Try again</button></main>
+"use client";
+
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { VStack } from "@astryxdesign/core/Layout";
+import { PortalFrame } from "@/features/portal/frame";
+
+export default function PortalError({ reset }: { reset: () => void }) {
+  return (
+    <PortalFrame>
+      <VStack role="alert">
+        <EmptyState
+          headingLevel={1}
+          title="Your points did not load"
+          description="They are saved with the restaurant. Check your internet connection, then try again."
+          actions={<Button variant="primary" label="Try again" onClick={reset} />}
+        />
+      </VStack>
+    </PortalFrame>
+  );
 }

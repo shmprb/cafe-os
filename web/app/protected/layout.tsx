@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { Center } from "@astryxdesign/core/Center";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { headers } from "next/headers";
 import { WorkspaceShell } from "@/components/layout/workspace-shell";
 import { authDestination } from "@/components/auth/destinations";
@@ -18,5 +20,5 @@ async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
 }
 
 export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<p className="loading" role="status">Loading workspace.</p>}><WorkspaceLayout>{children}</WorkspaceLayout></Suspense>;
+  return <Suspense fallback={<Center height="100dvh"><Spinner label="Loading your workspace" /></Center>}><WorkspaceLayout>{children}</WorkspaceLayout></Suspense>;
 }

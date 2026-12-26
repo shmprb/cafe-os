@@ -1,17 +1,32 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { LifeBuoy, ReceiptText, RefreshCw } from "lucide-react";
-import { call, type Claim, type Outlet, type Sale } from "@/lib/api";
-import { Empty, FlowHeader, Notice, PanelTitle, ReceiptFields, Status } from "@/components/loyalty/ui";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Grid } from "@astryxdesign/core/Grid";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { MediaTheme } from "@astryxdesign/core/theme";
+import { Dome } from "@/components/layout/brand";
+import { PageHeader, PageSection } from "@/components/layout/page";
 import { dateTime, dateIST, message, money } from "@/components/loyalty/format";
+import { Notice, ReceiptFields } from "@/components/loyalty/ui";
+import { problem, report } from "@/features/owner/manage";
+import s from "@/features/owner/objects.module.css";
+import { call, type Claim, type Outlet, type Sale } from "@/lib/api";
 
 export function Recovery({ cafe, outlets }: { cafe: string; outlets: Outlet[] }) {
   const [claims, setClaims] = useState<Claim[] | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ text: string; given: boolean }>();
   const [version, setVersion] = useState(0);
+  const [chosen, setChosen] = useState("");
 
   useEffect(() => {
     let stopped = false;
@@ -27,25 +42,40 @@ export function Recovery({ cafe, outlets }: { cafe: string; outlets: Outlet[] })
     setVersion((current) => current + 1);
   }
 
-  return <div className="loyal-view">
-    <FlowHeader title="Recovery" description="Resolve approvals that were left open when a loyalty checkout was interrupted."><button className="loyal-btn-alt" onClick={refresh}><RefreshCw size={16} />Refresh</button></FlowHeader>
-    <div className="loyal-stack">
+  const current = claims?.find((claim) => claim.id === chosen) ?? claims?.[0];
+  return (
+    <VStack gap={8}>
+      <PageHeader title="Recovery" description={claims?.length ? "The customer approved a reward and no receipt is saved yet. If the checkout has stopped, check the POS, then choose what happened." : undefined}>
+        <Button label="Refresh" onClick={refresh} />
+      </PageHeader>
       {error && <Notice>{error}</Notice>}
-      {notice && <Notice tone="good">{notice}</Notice>}
-      {!claims && !error && <p role="status" className="loyal-muted">Loading approved rewards…</p>}
-      {claims?.length === 0 && <Empty icon={LifeBuoy} title="No approved rewards to resolve" description="When a reward is approved but checkout is incomplete, its reservation appears here." />}
-      {claims?.map((claim) => <RecoveryCard key={claim.id} claim={claim} daily={outlets.some((outlet) => outlet.id === claim.o && outlet.numbering === "daily")} done={(feedback) => {
-        setClaims((current) => current?.filter((item) => item.id !== claim.id) ?? current);
-        setNotice(feedback);
+      {notice && <VStack gap={3} key={notice.text}>
+        <MediaTheme mode="dark"><div className={s.case}><Dome size={96} className={`${s.lid} ${notice.given ? s.lifted : s.closed}`} /></div></MediaTheme>
+        <Notice tone="good">{notice.text}</Notice>
+      </VStack>}
+      {!claims && !error && <Spinner label="Loading approved rewards" />}
+      {claims?.length === 0 && <EmptyState headingLevel={2} title="Nothing to settle" description="An approved reward appears here, with its points held, until its receipt is saved." />}
+      {claims && claims.length > 1 && <VStack as="nav" aria-label="Rewards to settle">
+        <List hasDividers header={`${claims.length} to settle`}>
+          {claims.map((claim) => <ListItem
+            key={claim.id} isSelected={claim.id === current?.id} onClick={() => setChosen(claim.id)}
+            label={claim.name} description={<Text color="secondary">{claim.item.replace(" · ", ", ")}, {dateTime(claim.at)}</Text>}
+          />)}
+        </List>
+      </VStack>}
+      {/* Every case stays mounted: an unfinished one keeps its request for a safe retry. */}
+      {claims?.map((claim) => <div key={claim.id} hidden={claim.id !== current?.id}><RecoveryCase claim={claim} daily={outlets.some((outlet) => outlet.id === claim.o && outlet.numbering === "daily")} done={(text, given) => {
+        setClaims((rows) => rows?.filter((item) => item.id !== claim.id) ?? rows);
+        setNotice({ text, given });
         refresh();
-      }} />)}
-    </div>
-  </div>;
+      }} /></div>)}
+    </VStack>
+  );
 }
 
 type ReceiptArgs = { c: string; o: string; customer: string; req: string; receipt_no: string; amount: number; rule: string; claim: string; series?: string; business_day?: string };
 
-function RecoveryCard({ claim, daily, done }: { claim: Claim; daily: boolean; done: (feedback: string) => void }) {
+function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; done: (text: string, given: boolean) => void }) {
   const [mode, setMode] = useState<"save" | "release" | "">("");
   const [receipt, setReceipt] = useState("");
   const [series, setSeries] = useState("");
@@ -55,16 +85,26 @@ function RecoveryCard({ claim, daily, done }: { claim: Claim; daily: boolean; do
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [uncertain, setUncertain] = useState(false);
+  const [problems, setProblems] = useState<{ reason?: string; checked?: string }>({});
   const lock = useRef(false);
   const saved = useRef<ReceiptArgs | null>(null);
 
-  async function resolve(event: FormEvent) {
+  async function resolve(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (lock.current || !checked || (mode === "release" ? !reason.trim() : !receipt.trim() || Boolean(claim.original))) return;
+    if (lock.current || (mode === "save" && Boolean(claim.original))) return;
+    if (mode === "save" && !receipt.trim()) {
+      setError("Enter the POS receipt number.");
+      event.currentTarget.querySelector("input")?.focus();
+      return;
+    }
     if (mode === "save" && daily && (!date || !/^[A-Z0-9_-]{1,20}$/.test(series))) {
       setError("Enter the POS business date and receipt series.");
       return;
     }
+    if (!report(event.currentTarget, {
+      reason: mode === "release" && !reason.trim() ? "Say why the points are released." : undefined,
+      checked: checked ? undefined : "Check the POS first, then tick this.",
+    }, setProblems)) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -77,7 +117,7 @@ function RecoveryCard({ claim, daily, done }: { claim: Claim; daily: boolean; do
           status = await call<Claim>("cafe_claim", { claim: claim.id, op: "status" }).catch(() => null);
           if (status?.status !== "released") throw failure;
         }
-        done(`Released the ${claim.cost}-point reservation for ${claim.name}.`);
+        done(`${claim.cost.toLocaleString("en-IN")} points released to ${claim.name}.`, false);
       }
       if (mode === "save") {
         const args = saved.current ?? {
@@ -94,11 +134,11 @@ function RecoveryCard({ claim, daily, done }: { claim: Claim; daily: boolean; do
             setUncertain(false);
           } catch {
             setUncertain(true);
-            throw new Error("The receipt status is unknown. Retry the same details to check safely.");
+            throw new Error("It is not known whether the receipt was saved. Retry the same receipt: it cannot be saved twice.");
           }
           if (!sale) throw failure;
         }
-        done(`Receipt ${sale.receipt} saved for ${sale.name}.`);
+        done(`Receipt ${sale.receipt} saved for ${sale.name}.`, true);
       }
     } catch (failure) {
       setError(message(failure));
@@ -113,21 +153,64 @@ function RecoveryCard({ claim, daily, done }: { claim: Claim; daily: boolean; do
     setter(value);
   }
 
-  return <section className="loyal-panel loyal-form">
-    <PanelTitle icon={ReceiptText} title={claim.item}>{claim.name} · {claim.outlet} · {dateTime(claim.at)} (IST)</PanelTitle>
-    <div className="loyal-detail">
-      <dl><div><dt>Status</dt><dd><Status status={claim.status} /></dd></div><div><dt>Reserved</dt><dd>{claim.cost} points</dd></div><div><dt>Paid subtotal</dt><dd>{money(claim.amount)}</dd></div><div><dt>Approval</dt><dd>{claim.original ? "Customer correction" : "Checkout"}</dd></div></dl>
+  const [item, size] = claim.item.split(" · ");
+  function start(next: "save" | "release" | "") {
+    setMode(next);
+    setChecked(false);
+    setProblems({});
+    setError("");
+  }
+
+  const points = claim.cost.toLocaleString("en-IN");
+  return (
+    <PageSection
+      title={`${claim.name} approved a free ${item}${size ? ` (${size})` : ""}`}
+      description={`${dateTime(claim.at)} (IST) at ${claim.outlet}. ${claim.original ? "The approval was for correcting an earlier receipt, and the correction was not finished." : "No receipt was saved after that."}`}
+    >
+      <MediaTheme mode="dark"><div className={s.case}><Dome size={96} className={`${s.lid} ${s.half}`} /></div></MediaTheme>
+      <MetadataList orientation="horizontal">
+        <MetadataListItem label="Points held">{points}</MetadataListItem>
+        <MetadataListItem label="Bill before GST">{money(claim.amount)}</MetadataListItem>
+      </MetadataList>
       {error && <Notice>{error}</Notice>}
-      {!mode && <div className="loyal-actions">
-        {claim.original ? <Link className="loyal-btn" href={`/protected/transactions?sale=${claim.original}&claim=${claim.id}`}>Open original receipt</Link> : <button className="loyal-btn" onClick={() => setMode("save")}>Complete with POS receipt</button>}
-        <button className="loyal-btn-alt" onClick={() => setMode("release")}>Release reserved points</button>
-      </div>}
-      {mode && <form method="post" className="loyal-form" onSubmit={resolve}>
-        {mode === "save" ? <ReceiptFields daily={daily} date={date} receipt={receipt} series={series} onDate={(value) => change(setDate, value)} onReceipt={(value) => change(setReceipt, value)} onSeries={(value) => change(setSeries, value)} disabled={busy || uncertain} />
-          : <label className="loyal-field">Reason for release<textarea className="loyal-input" value={reason} maxLength={240} required onChange={(event) => setReason(event.target.value)} disabled={busy} /></label>}
-        <label className="loyal-check"><input type="checkbox" required checked={checked} onChange={(event) => setChecked(event.target.checked)} disabled={busy} />{mode === "save" ? "I verified this POS receipt includes the approved free item." : "I checked the POS and verified the reward can be released."}</label>
-        <div className="loyal-actions"><button className={mode === "save" ? "loyal-btn" : "loyal-btn-danger"} disabled={busy}>{busy ? "Saving…" : mode === "release" ? "Confirm release" : uncertain ? "Retry same receipt" : "Save loyalty sale"}</button><button type="button" className="loyal-btn-alt" disabled={busy || uncertain} onClick={() => { setMode(""); setChecked(false); setError(""); }}>Cancel</button></div>
+      {!mode && <Grid columns={{ minWidth: 280, max: 2 }} gap={4}>
+        <Card>
+          <VStack gap={3} hAlign="start">
+            <Heading level={3}>The free item was given</Heading>
+            {claim.original ? <>
+              <Text as="p" color="secondary">Open the earlier receipt and finish the correction with this approval.</Text>
+              <Button label="Open original receipt" variant="primary" href={`/protected/transactions?sale=${claim.original}&claim=${claim.id}`} />
+            </> : <>
+              <Text as="p" color="secondary">Find the bill in the POS and enter its receipt number. This spends the held points and adds the points earned on the bill.</Text>
+              <Button label="Enter POS receipt" variant="primary" onClick={() => start("save")} />
+            </>}
+          </VStack>
+        </Card>
+        <Card>
+          <VStack gap={3} hAlign="start">
+            <Heading level={3}>The free item was not given</Heading>
+            <Text as="p" color="secondary">Release the {points} points. {claim.name} can use them again.</Text>
+            <Button label="Release points" onClick={() => start("release")} />
+          </VStack>
+        </Card>
+      </Grid>}
+      {mode && <form method="post" noValidate onSubmit={resolve}>
+        <VStack gap={4} maxWidth={640}>
+          <Heading level={3}>{mode === "save" ? "Enter the POS receipt" : `Release ${points} points`}</Heading>
+          {mode === "save"
+            ? <ReceiptFields daily={daily} date={date} receipt={receipt} series={series} onDate={(value) => change(setDate, value)} onReceipt={(value) => change(setReceipt, value)} onSeries={(value) => change(setSeries, value)} disabled={busy || uncertain} />
+            : <TextArea label="Reason for release" isRequired value={reason} status={problem(problems.reason)} isDisabled={busy} onChange={(value) => { setReason(value.slice(0, 240)); setProblems({ ...problems, reason: undefined }); }} />}
+          <CheckboxInput
+            label={mode === "save" ? `I checked that this POS receipt includes the free ${item}.` : "I checked the POS. The free item was not given."}
+            value={checked} status={problem(problems.checked)} isDisabled={busy}
+            onChange={(value) => { setChecked(value); setProblems({ ...problems, checked: undefined }); }}
+          />
+          <HStack gap={2}>
+            <Button label={mode === "release" ? "Confirm release" : uncertain ? "Retry same receipt" : "Save receipt"} variant={mode === "save" ? "primary" : "destructive"} type="submit" isLoading={busy} />
+            <Button label="Back" isDisabled={busy || uncertain} onClick={() => start("")} />
+          </HStack>
+        </VStack>
       </form>}
-    </div>
-  </section>;
+    </PageSection>
+  );
 }

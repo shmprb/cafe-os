@@ -48,7 +48,7 @@ async function enrollAuthenticator(page: Page) {
   await page.getByRole("button", { name: "Set up authenticator" }).click();
   await expect(page.getByAltText("Authenticator setup QR code")).toBeVisible();
   await page.getByText("Show manual setup key").click();
-  const secret = (await page.locator("code.auth-secret").textContent())!.trim();
+  const secret = (await page.locator("code").textContent())!.trim();
   await page.getByLabel("Authenticator code").fill(totp(secret));
   await page.getByRole("button", { name: "Verify code" }).click();
 }
@@ -61,10 +61,10 @@ test("public landing is responsive, runs the real checkout demo without writes a
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/regulars/i);
   await expect(page.getByRole("link", { name: "Sign in", exact: true }).first()).toHaveAttribute("href", "/auth/login");
   await expect(page.getByText(/invite-only/i).first()).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Illustrative monthly pricing/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Sample monthly prices/i })).toBeVisible();
   await expect(page.getByText("₹999").first()).toBeVisible();
   await expect(page.getByText("₹1,999").first()).toBeVisible();
-  await expect(page.getByText(/plainly illustrative/i).first()).toBeVisible();
+  await expect(page.getByText(/nothing is charged/i).first()).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
@@ -72,9 +72,9 @@ test("public landing is responsive, runs the real checkout demo without writes a
   await expect(page.getByRole("link", { name: "Request an invitation" }).first()).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  const question = page.locator("summary").filter({ hasText: "Do I need to replace my POS?" });
+  const question = page.getByRole("button", { name: "Do I need to replace my POS?" });
   await question.click();
-  await expect(page.getByText(/No\. Keep the café.s existing POS/i)).toBeVisible();
+  await expect(page.getByText(/No\. Keep the restaurant.s existing POS/i)).toBeVisible();
 
   const writes: string[] = [];
   const recordWrites = (request: { method: () => string; url: () => string }) => {
@@ -91,17 +91,17 @@ test("public landing is responsive, runs the real checkout demo without writes a
   await expect(held).toHaveText("0");
 
   await demo.getByRole("button", { name: "Request Premium coffee" }).click();
-  await expect(demo.getByRole("status")).toContainText(/waiting for customer approval/i);
+  await expect(demo.locator('p[role="status"]')).toContainText(/waiting for customer approval/i);
   await demo.getByRole("button", { name: "Approve as customer" }).click();
-  await expect(demo.getByRole("status")).toContainText(/approved/i);
+  await expect(demo.locator('p[role="status"]')).toContainText(/approved/i);
   await expect(available).toHaveText("200");
   await expect(held).toHaveText("1,000");
   await demo.getByRole("button", { name: /Save POS receipt/ }).click();
-  await expect(demo.getByRole("status")).toContainText(/30 points are pending/i);
+  await expect(demo.locator('p[role="status"]')).toContainText(/30 points are pending/i);
   await expect(available).toHaveText("200");
   await expect(pending).toHaveText("30");
   await expect(held).toHaveText("0");
-  await demo.getByRole("button", { name: "Reset demo" }).click();
+  await demo.getByRole("button", { name: "Start again" }).click();
   await expect(available).toHaveText("1,200");
   await expect(pending).toHaveText("0");
   page.off("request", recordWrites);
@@ -109,14 +109,14 @@ test("public landing is responsive, runs the real checkout demo without writes a
 
   const email = `commerce-${randomUUID().slice(0, 8)}@example.test`;
   const form = page.getByRole("form", { name: "Contact the founder" });
-  await form.getByLabel("Topic").selectOption("invitation");
+  await expect(form.getByRole("combobox", { name: "Topic" })).toHaveText("Invitation");
   await form.getByLabel("Your name").fill("Fictional Café Owner");
   await form.getByLabel("Email address").fill(email);
-  await form.getByLabel("Café name (optional)").fill("Fictional Landing Café");
-  await form.getByLabel("Phone (optional)").fill("+919000000010");
+  await form.getByLabel("Restaurant name").fill("Fictional Landing Café");
+  await form.getByLabel("Phone").fill("+919000000010");
   await form.getByLabel("Message").fill("Please share an invitation for a fictional café rehearsal.");
-  await form.getByRole("button", { name: "Send to founder inbox" }).click();
-  await expect(page.getByText(/Message received\./i)).toBeVisible();
+  await form.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText(/Message saved\./i)).toBeVisible();
   const stored = await fixtureRows("select topic, name, status from cafe_commerce.enquiries where email=$1", [email]);
   expect(stored).toEqual([{ topic: "invitation", name: "Fictional Café Owner", status: "new" }]);
 
@@ -144,27 +144,27 @@ test("owner saves business details and completes a retry-safe simulated plan tha
   await page.goto("/protected/owner/subscription");
   await page.getByRole("textbox", { name: "Email address" }).fill(person.staffEmail);
   await page.locator("input[name=password]:visible").fill(password);
-  await page.getByRole("button", { name: "Login to your Motherboard account", exact: true }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await enrollAuthenticator(page);
   await expect(page).toHaveURL(/\/protected\/owner\/subscription$/);
   // MFA redirects to a new document. Wait for its scripts before the first interaction.
   await page.waitForLoadState("load");
   await expect(page.getByRole("heading", { name: "Subscription", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Subscription" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByLabel("Organisation")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Organisation" })).toBeVisible();
   await expect(page.getByText(/Local simulation is off/i)).toBeVisible();
   await expect(page.getByRole("button", { name: "Complete simulated purchase" })).toBeDisabled();
 
   const legalName = `Fictional Commerce Café ${person.account}`;
   await page.getByLabel("Legal business name").fill(legalName);
   await page.getByLabel("Contact email").fill(person.staffEmail);
-  await page.getByLabel("Contact phone (optional)").fill("+919000000020");
-  await page.getByLabel("GSTIN (optional, format only)").fill(" 00aaaaa0000a1z0 ");
-  await page.getByLabel("Address (optional)").fill("12 Fiction Lane, Test Nagar");
+  await page.getByLabel("Contact phone").fill("+919000000020");
+  await page.getByLabel("GSTIN").fill(" 00aaaaa0000a1z0 ");
+  await page.getByLabel("Address").fill("12 Fiction Lane, Test Nagar");
   await page.getByRole("button", { name: "Save business details" }).click();
-  await expect(page.getByText(/Business details saved/i)).toBeVisible();
-  await expect(page.getByText(/format was checked only/i).first()).toBeVisible();
-  await expect(page.getByLabel("GSTIN (optional, format only)")).toHaveValue("00AAAAA0000A1Z0");
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText(/Business details saved/i)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText(/format was checked only/i)).toBeVisible();
+  await expect(page.getByLabel("GSTIN")).toHaveValue("00AAAAA0000A1Z0");
   const profiles = await fixtureRows(
     "select legal_name, gstin from cafe_commerce.business_profiles where organisation_id=$1",
     [person.cafe],
@@ -184,7 +184,7 @@ test("owner saves business details and completes a retry-safe simulated plan tha
     element.click();
     element.click();
   });
-  await expect(page.getByText(/Simulated purchase saved/i)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText(/Simulated purchase saved/i)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Current simulated plan" })).toBeVisible();
   await expect(page.getByText("Single outlet").first()).toBeVisible();
   await expect(page.getByText("₹999").first()).toBeVisible();
@@ -220,17 +220,18 @@ test("owner saves business details and completes a retry-safe simulated plan tha
   await expect(page.locator("tbody tr")).toHaveCount(1);
 
   await page.getByRole("button", { name: "Cancel plan" }).click();
-  await expect(page.getByText(/Simulated plan cancelled/i)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText(/Simulated plan cancelled/i)).toBeVisible();
   await expect(page.getByRole("button", { name: "Reactivate plan" })).toBeVisible();
   const cancelled = await fixtureRows("select status from cafe_commerce.subscriptions where organisation_id=$1", [person.cafe]);
   expect(cancelled).toEqual([{ status: "cancelled" }]);
 
   await page.goto("/protected/owner");
-  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Latest sales" })).toBeVisible();
   await page.goto("/protected/owner/subscription");
   await expect(page.getByRole("button", { name: "Reactivate plan" })).toBeVisible();
   await page.getByRole("button", { name: "Reactivate plan" }).click();
-  await expect(page.getByText(/Simulated plan reactivated/i)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText(/Simulated plan reactivated/i)).toBeVisible();
   const active = await fixtureRows("select status from cafe_commerce.subscriptions where organisation_id=$1", [person.cafe]);
   expect(active).toEqual([{ status: "active" }]);
   expect((await page.goto("/admin/businesses/"+person.cafe))?.status()).toBe(404);
@@ -309,7 +310,7 @@ test("founder CRM requires allowlisted MFA, updates enquiries and records manual
   await team.goto("/auth/login?next=/protected/checkout");
   await team.getByLabel("Email address").fill("staff@cornercup.example.com");
   await team.locator("input[name=password]").fill(password);
-  await team.getByRole("button", {name:"Login to your Motherboard account",exact:true}).click();
+  await team.getByRole("button", {name:"Sign in",exact:true}).click();
   await expect(team.getByRole("textbox", {name:"Mobile number"})).toBeVisible();
   await page.goto(founder+"/admin/businesses/"+org);
   await expect(page).toHaveURL(/\/sign-in\?next=%2Fadmin%2Fbusinesses%2F/);
@@ -332,30 +333,34 @@ test("founder CRM requires allowlisted MFA, updates enquiries and records manual
   await expect(page).toHaveURL(/\/sign-in\?next=%2Fadmin%2Fbusinesses%2F/);
   await enrollAuthenticator(page);
   await expect(page.getByRole("heading",{name:orgName,level:1})).toBeVisible();
-  await page.getByRole("navigation",{name:"Admin navigation"}).getByRole("link",{name:"Founder CRM"}).click();
+  await page.getByRole("navigation",{name:"Founder console"}).getByRole("link",{name:"Inbox"}).click();
   await expect(page).toHaveURL(/\/founder$/);
-  await expect(page.getByRole("heading", { name: "Founder CRM", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
   await expect(page.getByText(/No staff, customer, loyalty or order data/i)).toBeVisible();
 
+  const saved = page.getByRole("region", { name: "Notifications" });
+  await page.getByRole("searchbox", { name: "Search enquiries and businesses" }).fill(enquiryEmail);
   const enquiryCard = page.getByRole("article").filter({ hasText: enquiryEmail });
   await expect(enquiryCard).toBeVisible();
   await expect(enquiryCard).toContainText(reference);
-  await enquiryCard.getByLabel(`Status for ${reference}`).selectOption("in_review");
-  await enquiryCard.getByLabel(`Note for ${reference}`).fill("Replied during local rehearsal.");
+  await enquiryCard.getByRole("radiogroup", { name: "Status" }).getByRole("radio", { name: "In review" }).check();
+  await enquiryCard.getByLabel("Note").fill("Replied during local rehearsal.");
   await enquiryCard.getByRole("button", { name: "Update enquiry" }).click();
-  await expect(page.getByText("Enquiry updated.")).toBeVisible();
+  await expect(saved.getByText("Enquiry updated.")).toBeVisible();
   const updatedEnquiry = await fixtureRows("select status, status_note from cafe_commerce.enquiries where id=$1", [enquiryRows[0].id]);
   expect(updatedEnquiry).toEqual([{ status: "in_review", status_note: "Replied during local rehearsal." }]);
 
+  await page.getByRole("searchbox", { name: "Search enquiries and businesses" }).fill(orgName);
+  await page.getByRole("link", { name: /^Business reviews/ }).click();
   const businessCard = page.getByRole("article").filter({ hasText: orgName });
   await expect(businessCard).toBeVisible();
   await expect(businessCard).toContainText("00AAAAA0000A1Z0");
   await expect(businessCard).toContainText(/Format checked only/i);
   await expect(businessCard).toContainText("₹999");
-  await businessCard.getByLabel(`Review status for ${orgName}`).selectOption("reviewed");
-  await businessCard.getByLabel(`Review notes for ${orgName}`).fill("Manual commercial review completed in local rehearsal.");
+  await businessCard.getByRole("radiogroup", { name: "Status" }).getByRole("radio", { name: "Manually reviewed" }).check();
+  await businessCard.getByLabel("Review note").fill("Manual commercial review completed in local rehearsal.");
   await businessCard.getByRole("button", { name: "Save review" }).click();
-  await expect(page.getByText("Business review saved.")).toBeVisible();
+  await expect(saved.getByText("Business review saved.")).toBeVisible();
   const reviews = await fixtureRows("select status, notes from cafe_commerce.business_reviews where organisation_id=$1", [org]);
   expect(reviews).toEqual([{
     status: "reviewed",
@@ -363,7 +368,7 @@ test("founder CRM requires allowlisted MFA, updates enquiries and records manual
   }]);
 
   await businessCard.getByRole("button", { name: "Disable local simulation" }).click();
-  await expect(page.getByText("Local simulation updated.")).toBeVisible();
+  await expect(saved.getByText("Local simulation updated.")).toBeVisible();
   const optIn = await fixtureRows("select enabled from cafe_commerce.simulation_opt_ins where organisation_id=$1", [org]);
   expect(optIn).toEqual([{ enabled: false }]);
   const audit = await fixtureRows(
@@ -372,27 +377,30 @@ test("founder CRM requires allowlisted MFA, updates enquiries and records manual
   );
   expect(audit.map((row) => row.action)).toEqual(expect.arrayContaining(["business_reviewed", "simulation_opt_in_changed"]));
 
-  await page.getByRole("link", { name: "Super Admin Console" }).click();
+  await page.getByRole("navigation", { name: "Founder console" }).getByRole("link", { name: "Overview" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
-  const billing = page.locator("section").filter({has:page.getByRole("heading",{name:"Subscriptions & revenue"})});
+  const billing = page.locator("section").filter({has:page.getByRole("heading",{name:"Billing",exact:true})});
   await expect(billing.getByText("Not connected", { exact: true })).toBeVisible();
   await expect(page.getByText("Simulated billing only")).toBeVisible();
-  await page.getByRole("link",{name:"7 days",exact:true}).click();
-  await expect(page.getByRole("link",{name:"7 days",exact:true})).toHaveAttribute("aria-current","true");
+  await page.getByRole("radio",{name:"7 days",exact:true}).click();
+  await expect(page).toHaveURL(/\?days=7$/);
+  await expect(page.getByRole("radio",{name:"7 days",exact:true})).toBeChecked();
   await page.setViewportSize({width:390,height:844});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
-  await page.getByRole("navigation", { name: "Admin navigation" }).getByRole("link", { name: "Businesses" }).click();
+  await page.getByRole("banner").getByRole("button").click();
+  await page.getByRole("dialog").getByRole("link", { name: "Businesses" }).click();
   await page.getByLabel("Search businesses").fill("Missing-"+org);
-  await page.getByRole("button",{name:"Apply filters"}).click();
-  await expect(page.getByText("No matching businesses")).toBeVisible();
+  await page.getByRole("button",{name:"Search",exact:true}).click();
+  await expect(page.getByRole("heading", { name: "No matching businesses" })).toBeVisible();
   await page.getByLabel("Search businesses").fill(orgName);
-  await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect(page.getByRole("row").filter({ hasText: orgName })).toHaveCount(1);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Businesses" }).getByRole("listitem").filter({ hasText: orgName })).toHaveCount(1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.setViewportSize({width:768,height:900});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.setViewportSize({width:1280,height:900});
+  await expect(page.getByRole("row").filter({ hasText: orgName })).toHaveCount(1);
   await page.getByRole("link", { name: orgName, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/businesses/${org}$`));
   await expect(page.getByRole("heading", { name: orgName, level: 1 })).toBeVisible();
@@ -421,7 +429,7 @@ test("founder CRM requires allowlisted MFA, updates enquiries and records manual
   expect(revoke.error).toBeNull();
   expect((await adminStatus(page)).status).toBe(403);
   await page.goto(founder+"/admin");
-  await expect(page.getByRole("heading", { name: "Admin access required" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Founder access required" })).toBeVisible();
   await page.getByRole("button",{name:"Sign out"}).click();
   await expect(page.getByRole("heading",{name:"Founder sign in"})).toBeVisible();
 });

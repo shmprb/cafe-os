@@ -88,10 +88,10 @@ export function claimScopeMatches(claim: { c: string; o: string }, scope: { cafe
 
 export function terminalClaimMessage(status: string): { tone: "good" | "info"; text: string } | null {
   if (status === "completed") return { tone: "good", text: "This approved reward has been settled." };
-  if (status === "released") return { tone: "info", text: "The café owner released this reward reservation." };
-  if (status === "declined") return { tone: "info", text: "The customer declined this reward request." };
-  if (status === "expired") return { tone: "info", text: "This reward request expired." };
-  if (status === "cancelled") return { tone: "info", text: "This reward request was cancelled." };
+  if (status === "released") return { tone: "info", text: "The owner released the points held for this reward." };
+  if (status === "declined") return { tone: "info", text: "The customer declined this reward request. No points were used." };
+  if (status === "expired") return { tone: "info", text: "This reward request expired before the customer answered. No points were used." };
+  if (status === "cancelled") return { tone: "info", text: "This reward request was cancelled. No points were used." };
   return null;
 }
 

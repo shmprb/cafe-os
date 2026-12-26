@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { loadOwner } from "@/features/owner/access";
 import { Marketing } from "@/features/marketing/marketing";
 export const metadata = { title: "Marketing" };
@@ -8,7 +9,7 @@ async function Content() {
 }
 export default function Page() {
   return (
-    <Suspense fallback={<p role="status">Loading marketing…</p>}>
+    <Suspense fallback={<Spinner label="Loading marketing" />}>
       <Content />
     </Suspense>
   );

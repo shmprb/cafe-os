@@ -1,8 +1,7 @@
 const rupees = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
+  trailingZeroDisplay: "stripIfInteger",
 });
 
 const localDate = new Intl.DateTimeFormat("en-IN", {
@@ -43,12 +42,9 @@ export function message(error: unknown) {
     if (error.message === "MFA_REQUIRED") return "Verify your two-step sign-in to continue.";
     return error.message;
   }
-  return "Something went wrong. Please try again.";
+  return "That did not work. Check the connection and try again.";
 }
 
 export function interrupted(error: unknown) {
   return error instanceof Error && error.message.startsWith("Connection interrupted.");
 }
-
-export const initials = (name: string) =>
-  name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();

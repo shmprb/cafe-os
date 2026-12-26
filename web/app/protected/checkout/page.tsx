@@ -1,6 +1,11 @@
 import { Suspense } from "react";
+import { VStack } from "@astryxdesign/core/Layout";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { PageHeader } from "@/components/layout/page";
 import { loadWorkspace } from "@/lib/workspace";
 import { Checkout } from "@/features/checkout/checkout";
+
+export const metadata = { title: "Checkout" };
 
 async function CheckoutContent() {
   const workspace = await loadWorkspace();
@@ -8,5 +13,5 @@ async function CheckoutContent() {
 }
 
 export default function CheckoutPage() {
-  return <Suspense fallback={<p role="status">Loading checkout…</p>}><CheckoutContent /></Suspense>;
+  return <Suspense fallback={<VStack gap={8}><PageHeader title="Checkout" /><Spinner label="Loading checkout" /></VStack>}><CheckoutContent /></Suspense>;
 }
