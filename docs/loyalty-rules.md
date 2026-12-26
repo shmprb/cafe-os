@@ -16,6 +16,10 @@ The signed-in customer checks the item, outlet and cost on their phone. Requests
 
 With 1,200 available points, a 1,000-point coffee and ₹300 eligible spend, the result is 200 available and 30 pending. At midnight the new available total is 230, assuming no other purchases.
 
+## Table orders
+
+Table and staff orders are paid at the counter. When staff mark an order paid, Café OS records a loyalty sale for the paid order total using the café's current earning rule. Earned points unlock on the next day in India, like counter checkouts. An unpaid order can be cancelled with a reason and earns nothing. Paid orders cannot be cancelled from the orders queue; use the café's POS correction process and the owner reversal flow instead. Free-item reward redemptions cannot be combined with a table order in this release.
+
 ## Resolve
 
 Match the POS receipt before acting. Only an owner with a verified second factor may reverse a full entry or book a replacement against the same receipt. Record a concise reason without names or contact details. Changing the customer on a redemption requires a new approval. A negative result, including after active holds, blocks the whole operation. POS refunds and physical item returns are handled separately in the POS.

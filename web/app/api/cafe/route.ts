@@ -1,6 +1,7 @@
 import {NextRequest} from "next/server";
 import {createClient} from "@/lib/supabase/server";
 import {operation} from "@/lib/validation/operations";
+import {founderSite, operationAllowed} from "@/lib/site";
 const failures:Record<string,string>={
  QUOTE_CHANGED:"The rules changed. Review the purchase again before saving.",
  DUPLICATE_RECEIPT:"This receipt has already been recorded. Check Transactions before continuing.",
@@ -18,6 +19,7 @@ export async function POST(request:NextRequest){
  if(Number(request.headers.get('content-length'))>16384)return reply({error:'Request too large.',code:'REQUEST_TOO_LARGE'},413);
  const input=operation(await request.json().catch(()=>null));
  if(!input)return reply({error:'Check the required fields and try again.',code:'INVALID_REQUEST'},400);
+ if(!operationAllowed(input.op,founderSite()))return reply({error:'Not found'},404);
  const db=await createClient()
  const {data:session}=await db.auth.getClaims()
  if(!session?.claims)return reply({error:"Your session ended. Sign in again.",code:'SESSION_ENDED'},401)

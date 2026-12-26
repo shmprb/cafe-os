@@ -4,7 +4,7 @@
 
 The current implementation uses item redemption, next-day availability in Indian time, verified customer approval and one reward per receipt. The cashier enters the paid pre-tax subtotal. Points are shared within a café and each café has its own membership and access boundary. The archived proposal below describes the original prototype and some superseded cash-discount assumptions. Follow the [loyalty rules](docs/loyalty-rules.md) for implementation details and the [founder rehearsal](docs/founder-acceptance-tests.md) for verification.
 
-Local milestones cover invitation-only setup, checkout, a customer portal, staff permissions, receipt corrections and owner recovery. The [release checklist](docs/pilot-readiness.md) tracks hosted staging, real POS validation, live email configuration and sign-offs. The expanded financial dashboard, SMS, WhatsApp and campaigns are paused.
+Local milestones cover invitation-only setup, checkout, a customer portal, staff permissions, receipt corrections and owner recovery. The [release checklist](docs/pilot-readiness.md) tracks hosted staging, real POS validation, live email configuration and sign-offs. [Member marketing](docs/marketing.md) is available for local rehearsal. External SMS and WhatsApp delivery and the expanded financial dashboard remain pending.
 
 ## Archived initial proposal
 

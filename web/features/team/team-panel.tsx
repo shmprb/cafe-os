@@ -73,7 +73,7 @@ export function TeamPanel({ cafe, outlets, team }: { cafe: string; outlets: Outl
         ) : <p className="subtle">Add an active outlet before inviting staff.</p>}
         {issued && (
           <div className="notice stack">
-            <p>Share this code with <strong>{issued.email}</strong>. They’ll need it to join Café OS with that address.</p>
+            <p>Share this code with <strong>{issued.email}</strong>. They’ll need it to join Motherboard with that address.</p>
             <label className="field">Invitation code<input className="control font-mono" readOnly value={issued.code} /></label>
             <div className="row">
               <button className="button-secondary" type="button" onClick={async () => {

@@ -17,6 +17,7 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const factorId = factor ?? enrollment?.id;
+  const founder = destination === "/founder" || destination.startsWith("/admin");
   const recovering = destination === "/auth/update-password";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -39,7 +40,7 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
         const { error } = await mfa.unenroll({ factorId });
         if (error) throw error;
       }
-      const { data, error } = await mfa.enroll({ factorType: "totp", issuer: "Café OS" });
+      const { data, error } = await mfa.enroll({ factorType: "totp", issuer: "Motherboard" });
       if (error) throw error;
       const qrMarkup = data.totp.qr_code.slice(data.totp.qr_code.indexOf(",") + 1).trim();
       const qr_code = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrMarkup);
@@ -56,7 +57,7 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
       <header className="auth-heading">
         <span className="auth-icon"><ShieldCheck size={23} aria-hidden="true" /></span>
         <h1>{factor ? "Verify your sign-in" : "Secure your workspace"}</h1>
-        <p>{factor ? (recovering ? "Enter the current code from your authenticator app to continue resetting your password." : "Enter the current code from your authenticator app.") : "Owner accounts use an authenticator app for two-step verification."}</p>
+        <p>{factor ? (recovering ? "Enter the current code from your authenticator app to continue resetting your password." : "Enter the current code from your authenticator app.") : founder ? "Connect an authenticator app to protect your founder account." : "Owner accounts use an authenticator app for two-step verification."}</p>
       </header>
       {recovering && factor && <p className="subtle">Your email code was verified. Verify your existing authenticator, then choose a new password.</p>}
       {unavailable ? <p className="notice notice-error" role="alert">Could not check your authenticator. Refresh to try again.</p> : (
@@ -76,7 +77,7 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
           <button className="button" disabled={!hydrated || busy}>{busy ? "Please wait." : factorId ? "Verify code" : "Set up authenticator"}</button>
         </form>
       )}
-      <p className="subtle">Codes expire after 30 seconds. If a code is invalid or expired, wait for a fresh one. Lost your authenticator device? Ask the café owner or operator to verify your identity and arrange a replacement invitation or authenticator reset. Never share setup keys or codes.</p>
+      <p className="subtle">Codes expire after 30 seconds. If a code is invalid or expired, wait for a fresh one. {founder ? "If you lose access, contact your platform administrator." : "Lost your authenticator device? Ask the café owner or operator to verify your identity and arrange a replacement invitation or authenticator reset."} Never share setup keys or codes.</p>
       <SignOut />
     </div>
   );

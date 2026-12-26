@@ -1,8 +1,11 @@
 {
-  "updated": "2026-12-23",
-  "focus": "phase-1-local",
+  "updated": "2026-12-26",
+  "focus": "super-admin-foundation",
   "nextSteps": [
-    "Repeat the founder rehearsal and recovery drill in docs/local-audit-repairs.md before a release decision.",
+    "Review the separate founder site at http://founder.localhost:3341/ and customer site at http://127.0.0.1:3331/. See docs/super-admin.md. Plan hosted identity separation, recovery and directory timing tests before rollout. Review Phase 2 separately.",
+    "Scan printed QR samples from a physical phone on a reachable test site and record the results. See docs/marketing.md. Keep provider delivery disabled until approved templates, sender mapping, recipient permissions and delivery reports are verified.",
+    "Rehearse Motherboard sign-in and business review in docs/commerce.md with fictional accounts. Confirm pricing and payment policy before enabling any live billing.",
+    "Rerun the complete post-fix local audit and founder/recovery rehearsal before a local release decision.",
     "Use docs/pilot-readiness.md for hosted staging, email delivery and privacy sign-off.",
     "Rehearse the café workflow with its actual POS before a live pilot."
   ]

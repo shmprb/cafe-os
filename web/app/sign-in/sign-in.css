@@ -1,0 +1,43 @@
+.founder-entry {
+  display:grid; grid-template-columns: 48% 1fr; min-height:100svh;
+  background:#f9faf8; color:#122538; --ink:#122538; --muted:#536476;
+}
+.founder-art {position:relative; overflow:hidden; background:#0e2335; isolation:isolate}
+.founder-wordmark {display:flex; align-items:center; gap:10px; color:#fffdf4; font:740 1.6rem/1 var(--display); letter-spacing:-.055em; padding:clamp(28px,4vw,64px)}
+.founder-wordmark svg {color:#83deca}
+.founder-art>svg {position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.founder-entry-main {display:grid; grid-template-rows:1fr auto; padding:clamp(32px,6vh,84px) 32px 24px; gap:26px; min-width:0}
+.founder-entry-content {width:100%;max-width:400px;place-self:center;min-width:0}
+.founder-entry-content h1 {font:730 clamp(2.15rem,3.6vw,3rem)/1.08 var(--display);letter-spacing:-.055em}
+.founder-entry-content>p {margin-top:12px;color:var(--muted);font-size:1.05rem}
+.founder-entry-content>form {margin-top:34px; display:grid; gap:21px}
+.founder-entry-content .control {min-height:52px; border:1px solid #c8d1d5; border-radius:10px; padding-inline:15px}
+.founder-entry-content .control::placeholder {color:#657584}
+.founder-entry-content .auth-password .control {padding-right:48px}
+.founder-entry-content .field {font-size:.96rem;gap:8px}
+.founder-entry-content .button {background:#125e60; border:0; min-height:52px; font-size:1rem; gap:12px; border-radius:10px}
+.founder-entry-content>form .button {margin-top:7px}
+.founder-entry-content .button:hover:not(:disabled) {background:#0c494b}
+.founder-label,.founder-note,.founder-entry-main footer {display:flex;align-items:center;gap:8px}
+.founder-label {margin-bottom:18px;color:#116061; font-size:.75rem; letter-spacing:.13em; font-weight:780; text-transform:uppercase}
+.founder-note,.founder-entry-main footer {justify-content:center; color:var(--muted); font-size:.9rem}
+.founder-note {margin-top:22px}
+.founder-note svg {color:#116061}
+.founder-entry-main footer {font-size:.8rem}
+.founder-entry-main footer span {background:#27867e; border-radius:50%; height:7px;width:7px}
+.founder-entry .stack {grid-template-columns:minmax(0,1fr)}
+.founder-entry .auth-heading h1 {font-size:2rem}
+.founder-entry .auth-secret {display:block;margin-top:8px}
+@media(max-width:760px) {
+  .founder-entry {grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .founder-art {min-height:clamp(104px,19vh,166px)}
+  .founder-wordmark {padding:26px 22px;font-size:1.32rem}
+  .founder-art>svg {width:240px;height:300px;inset:auto -42px -18px auto;mask-image:linear-gradient(to right,transparent,#000 36%)}
+  .founder-entry-main {padding:38px 24px 20px}
+  .founder-entry-content>form {margin-top:24px;gap:16px}
+}
+@media(max-width:420px) {
+  .founder-art>svg {width:185px;height:230px;right:-45px;bottom:-10px}
+  .founder-wordmark {font-size:1.15rem;gap:6px;padding:20px 16px}
+  .founder-entry-main {padding-inline:20px}
+}

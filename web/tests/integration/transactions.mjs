@@ -1,9 +1,10 @@
+import {testReceipts} from './receipts.mjs'
 import {Client} from 'pg'
 import assert from 'node:assert/strict'
 import {randomUUID as id} from 'node:crypto'
 
 // Runs only in the fresh scratch database created by scripts/database-check.mjs.
-export async function testTransactions(db,config){
+export async function testTransactions(db,config,captureSnapshot){
  assert.match(config.database,/^cafe_test_[0-9a-f]{32}$/)
  const owner=new Client(config),staff=new Client(config),buyer=new Client(config)
  async function as(client,email,aal){
@@ -66,10 +67,22 @@ export async function testTransactions(db,config){
  assert.equal((await rpc(owner,'cases',[c]))[0].id,caseId)
  assert.equal((await rpc(owner,'export',[c,person.id])).phone,phone)
  await rpc(owner,'close_case',[c,caseId,'Verified in person'])
+ await testReceipts(db,config,c,person.id)
+ let snapshot
+ if(captureSnapshot){
+  await rpc(buyer,'club',[c,'preferences',{sms:true,whatsapp:true,birthday:'02-29',anniversary:'10-20'}])
+  await rpc(buyer,'club',[c,'feedback',{stars:4,note:'Restore rehearsal'}])
+  for(const channel of ['portal','sms']){
+   await db.query("insert into cafe_private.campaigns(org,title,channel,audience,recurring,starts,body,gift,template,header,rate) values($1,'Snapshot',$2,'all',false,now(),'Rehearsal','Cookie','demo','COFFEE',20)",[c,channel])
+  }
+  await db.query('select cafe_private.run_campaigns($1,true)',[c])
+  snapshot=await captureSnapshot(config.database,c,employee,owner,buyer)
+ }
  await rpc(owner,'revoke_staff',[c,employee])
  await assert.rejects(rpc(staff,'find_loyalty_customer',[c,branch,phone]),/access/i)
  await rpc(buyer,'privacy',[c,'withdraw'])
  await assert.rejects(rpc(buyer,'portal',[c]),/verified customer/)
  console.log('PASS invitation, staff, enrolment, two simultaneous outlets, approval, 200 + 30, privacy and revocation')
+ return snapshot
  } finally{await Promise.allSettled([owner.end(),staff.end(),buyer.end()])}
 }

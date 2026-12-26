@@ -15,7 +15,12 @@ try {
  for(const {def} of (await admin.query("select pg_get_functiondef(oid) def from pg_proc where pronamespace='auth'::regnamespace and proname in ('uid','jwt')")).rows)await db.query(def)
  for(const file of readdirSync("supabase/migrations").filter(f=>f.endsWith(".sql")).sort()){
  console.log(file)
- await db.query(readFileSync("supabase/migrations/"+file,"utf8"))
+ const migration=readFileSync("supabase/migrations/"+file,"utf8")
+ if(file==="20261226000100_admin_foundation.sql"){
+  const {rehearseAdminUpgrade}=await import('../tests/integration/admin.mjs')
+  await rehearseAdminUpgrade(db,migration)
+ }
+ await db.query(migration)
  }
  if(existsSync("supabase/tests")){
  await db.query("create extension if not exists pgtap with schema extensions;set search_path=public,extensions")
@@ -26,10 +31,8 @@ try {
  if(/not ok|Looks like/i.test(report)) throw Error("Failed "+f)
  }
  }
-await testTransactions(db,{...local,database:name})
- if(process.argv.includes("--restore")){
-  const {rehearseRestore}=await import('../tests/integration/restore.mjs')
-  await rehearseRestore(db,admin,local,name)
- }
+ const restore=process.argv.includes("--restore") ? await import('../tests/integration/restore.mjs') : null
+ const snapshot=await testTransactions(db,{...local,database:name},restore?.captureSnapshot)
+ if(restore) await restore.rehearseRestore(db,admin,local,name,snapshot)
 } catch(e){console.error(e.message,e.position,e.where,e.detail);process.exitCode=1}
 finally{await db.end();await admin.query("drop database "+name);await admin.end()}

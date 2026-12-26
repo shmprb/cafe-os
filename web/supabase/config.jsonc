@@ -284,9 +284,9 @@
 
       // Uncomment to customize email template
       "template": {
-        "confirmation": { "subject": "Confirm your Café OS email", "content_path": "./supabase/templates/confirmation.html" },
-        "recovery": { "subject": "Recover your Café OS account", "content_path": "./supabase/templates/recovery.html" },
-        "magic_link": { "subject": "Your Café OS sign-in code", "content_path": "./supabase/templates/code.html" }
+        "confirmation": { "subject": "Confirm your Motherboard email", "content_path": "./supabase/templates/confirmation.html" },
+        "recovery": { "subject": "Recover your Motherboard account", "content_path": "./supabase/templates/recovery.html" },
+        "magic_link": { "subject": "Your Motherboard sign-in code", "content_path": "./supabase/templates/code.html" }
       },
       // "template": {
       //   "invite": {

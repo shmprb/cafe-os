@@ -4,7 +4,7 @@ import "@fontsource-variable/bricolage-grotesque";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Café OS", template: "%s · Café OS" },
+  title: { default: "Motherboard", template: "%s · Motherboard" },
   description: "The loyalty workspace for independent cafés.",
 };
 

@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { io } from "next/cache";
+import { founderCookies, founderSite } from "../site";
 
 /**
  * Especially important if using Fluid compute: Don't put this client in a
@@ -15,6 +16,7 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      cookieOptions: founderSite() ? founderCookies : undefined,
       cookies: {
         getAll() {
           return cookieStore.getAll();

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { CredentialForm } from "@/components/auth/credential-form";
 
-export const metadata = { title: "Join Café OS", };
+export const metadata = { title: "Sign up", };
 
 async function Join({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
   const { kind } = await searchParams;

@@ -3,6 +3,7 @@
 import { LogOut } from "lucide-react";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { founderHost } from "@/lib/site";
 
 export function SignOut({ className = "button-secondary", customer = false }: { className?: string; customer?: boolean }) {
   const [pending, setPending] = useState(false);
@@ -25,7 +26,7 @@ export function SignOut({ className = "button-secondary", customer = false }: { 
         if (key.startsWith("cafe-os:")) localStorage.removeItem(key);
       }
     } finally {
-      window.location.replace(customer ? "/auth/login?area=customer" : "/auth/login");
+      window.location.replace(window.location.hostname === founderHost ? "/sign-in" : customer ? "/auth/login?area=customer" : "/auth/login");
     }
   }
 

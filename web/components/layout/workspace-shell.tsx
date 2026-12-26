@@ -2,22 +2,30 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, ChevronRight, Ellipsis, Gift, LayoutDashboard, LifeBuoy, ReceiptText, Settings, ShoppingBag, Store, Users, ContactRound } from "lucide-react";
+import { Activity, ChevronRight, ClipboardList, Ellipsis, Gift, LayoutDashboard, LifeBuoy, QrCode, ReceiptText, Settings, ShoppingBag, Store, Users, ContactRound, Utensils } from "lucide-react";
 import { useState } from "react";
+import { Megaphone } from "lucide-react";
 import { Brand } from "./brand";
 import { SignOut } from "./sign-out";
 import "./workspace.css";
 
 const overview = { href: "/protected/owner", title: "Overview", icon: LayoutDashboard };
 const checkout = { href: "/protected/checkout", title: "Checkout", icon: ShoppingBag };
+const orders = { href: "/protected/orders", title: "Orders", icon: ClipboardList };
 const transactions = { href: "/protected/transactions", title: "Transactions", icon: ReceiptText };
 const customers = { href: "/protected/owner/customers", title: "Customers", icon: ContactRound };
 const rewards = { href: "/protected/owner/rewards", title: "Rewards", icon: Gift };
+const menu = { href: "/protected/owner/menu", title: "Menu", icon: Utensils };
+const tables = { href: "/protected/owner/tables", title: "Tables & QR", icon: QrCode };
 const management = [
+  { href: "/protected/owner/marketing", title: "Marketing", icon: Megaphone },
   { href: "/protected/owner/team", title: "Team", icon: Users },
   { href: "/protected/owner/outlets", title: "Outlets", icon: Store },
+  menu,
+  tables,
   { href: "/protected/owner/activity", title: "Activity", icon: Activity },
   { href: "/protected/owner/recovery", title: "Recovery", icon: LifeBuoy },
+  { href: "/protected/owner/subscription", title: "Subscription", icon: ReceiptText },
   { href: "/protected/owner/settings", title: "Settings", icon: Settings },
 ];
 type NavItem = typeof overview;
@@ -29,9 +37,9 @@ export function WorkspaceShell({ name, role, email, children }: { name: string; 
   const owner = role === "owner";
   const home = owner ? overview.href : checkout.href;
   const transactionLink = owner ? transactions : { ...transactions, title: "My transactions" };
-  const upper = owner ? [overview, checkout, transactionLink, customers, rewards] : [checkout, transactionLink];
-  const mobileMain = owner ? [overview, checkout, transactionLink] : upper;
-  const mobileMore = owner ? [customers, rewards, ...management] : [];
+  const upper = owner ? [overview, checkout, orders, transactionLink, customers, rewards] : [checkout, orders, transactionLink];
+  const mobileMain = owner ? [overview, checkout, orders] : upper;
+  const mobileMore = owner ? [transactionLink, customers, rewards, ...management] : [];
   const current = [...upper, ...management].find(isCurrent);
   const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 

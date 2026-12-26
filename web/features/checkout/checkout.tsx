@@ -61,6 +61,10 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const [restoring,setRestoring]=useState(true);
   const [handoff,setHandoff]=useState("");
   const [reviewRate,setReviewRate]=useState<{rate:number;rule:string}|null>(null);
+  const [liveCatalog,setLiveCatalog]=useState<{rate:number;rule:string;rewards:Workspace["rewards"]}|null>(null);
+  const activeRate=liveCatalog?.rate??cafe?.rate??0;
+  const activeRule=liveCatalog?.rule??cafe?.rule??"";
+  const activeRewards=liveCatalog?.rewards??workspace.rewards;
   const [sale, setSale] = useState<Sale | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -70,10 +74,10 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const phoneField = useRef<HTMLInputElement>(null);
   const posField = useRef<HTMLDivElement>(null);
   const amount = paidPaise(subtotal);
-  const estimate = amount !== null ? Math.floor((amount * (cafe?.rate ?? 0)) / 10000) : 0;
+  const estimate = amount !== null ? Math.floor((amount * activeRate) / 10000) : 0;
   const outletObject = outlets.find((item) => item.id === outlet);
   const locked = Boolean(claimDraft || claim || bill || sale);
-  const selected = workspace.rewards.find((item) => item.version === reward);
+  const selected = activeRewards.find((item) => item.version === reward);
   const claimWaiting = claim?.status === "requested" ? claim.id : undefined;
   const claimApproved = claim?.status === "approved";
   const activeClaim = claim?.status === "requested" || claimApproved;
@@ -97,10 +101,15 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
         if(saved.review==="quote"){
           try{
             const found=await call<Sale|null>("cafe_result",{c:saved.c,req:saved.req});
-            const fresh=found ? null : (await call<Workspace>("cafe_workspace")).cafe;
+            const freshWorkspace=found ? null : await call<Workspace>("cafe_workspace");
+            const fresh=freshWorkspace?.cafe;
             if(stopped)return;
             if(found){setSale(found);setBill(null);saveBill(storageKey,null)}
-            else if(fresh?.id===saved.c)setReviewRate(fresh);else {setDenied(true);saveBill(storageKey,null)}
+            else if(fresh?.id===saved.c){
+              if(!freshWorkspace)return;
+              setReviewRate(fresh);
+              setLiveCatalog({rate:fresh.rate,rule:fresh.rule,rewards:freshWorkspace.rewards});
+            }else {setDenied(true);saveBill(storageKey,null)}
           }catch(err){if(!stopped){if(failureKind(err)==="access"){setDenied(true);saveBill(storageKey,null)}else setError(message(err))}}
         }
         if(!stopped)setRestoring(false);
@@ -261,7 +270,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     if (!cafe || !customer || amount === null || !selected || operation.current) return;
     if (!claimDraft && (amount < selected.minimum || customer.available < selected.cost || !customer.linked)) return;
     const request = claimDraft ?? {
-      c: cafe.id, o: outlet, customer: customer.id, version: selected.version, amount, req: crypto.randomUUID(), rule: cafe.rule,
+      c: cafe.id, o: outlet, customer: customer.id, version: selected.version, amount, req: crypto.randomUUID(), rule: activeRule,
     };
     try {
       if(!saveApprovalReference(localStorage,workspace.user,cafe.id,outlet,request.req))throw Error();
@@ -276,7 +285,15 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
         setClaim(response);
         setClaimDraft(null);
       } catch (failure) {
-        if (failureKind(failure)==="rejected") {setClaimDraft(null);clearApprovalReference(localStorage,workspace.user,cafe.id,outlet)}
+        const kind=failureKind(failure);
+        if (kind==="rejected" || kind==="quote") {setClaimDraft(null);clearApprovalReference(localStorage,workspace.user,cafe.id,outlet)}
+        if (kind==="quote") {
+          try {
+            const fresh=await call<Workspace>("cafe_workspace");
+            if(fresh.cafe?.id===cafe.id)setLiveCatalog({rate:fresh.cafe.rate,rule:fresh.cafe.rule,rewards:fresh.rewards});
+          } catch {}
+          throw new Error("The café's rules changed. Review the updated rate and request the reward again.");
+        }
         throw failure;
       }
     });
@@ -327,9 +344,11 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
         }
       }
       if(!result){
-        const fresh=(await call<Workspace>("cafe_workspace")).cafe;
+        const freshWorkspace=await call<Workspace>("cafe_workspace");
+        const fresh=freshWorkspace.cafe;
         if(fresh?.id!==unchanged.c){setDenied(true);return}
         setReviewRate(fresh);
+        setLiveCatalog({rate:fresh.rate,rule:fresh.rule,rewards:freshWorkspace.rewards});
         return;
       }
       if(unchanged.claim)clearApprovalReference(localStorage,workspace.user,unchanged.c,unchanged.o);
@@ -347,7 +366,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     const daily = outletObject?.numbering === "daily";
     if (daily && (!date || !/^[A-Z0-9_-]{1,20}$/.test(series))) return setError("Enter the POS business date and receipt series.");
     record({
-      c: cafe.id, o: outlet, customer: customer.id, req: crypto.randomUUID(), receipt_no: receipt.trim(), amount, rule: cafe.rule,
+      c: cafe.id, o: outlet, customer: customer.id, req: crypto.randomUUID(), receipt_no: receipt.trim(), amount, rule: activeRule,
       ...(claimApproved && claim ? { claim: claim.id } : {}),
       ...(daily ? { series, business_day: date } : {}),
     });
@@ -402,9 +421,9 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
             <label className="loyal-field"><span>Paid subtotal (₹)</span><input className="loyal-input" inputMode="decimal" placeholder="0.00" value={subtotal} onChange={(event) => { setSubtotal(event.target.value); setReward(""); }} disabled={locked} aria-invalid={Boolean(subtotal && amount === null)} aria-describedby="paid-subtotal-hint" /><small id="paid-subtotal-hint">{subtotal && amount === null ? "Enter ₹0.01 to ₹10,00,000 using up to two decimal places." : "Enter the paid items before tax, excluding the free item."}</small></label>
             <fieldset className="loyal-rewards" disabled={locked}><legend>Loyalty for this sale</legend>
               <label className="loyal-reward"><input type="radio" name="loyalty-mode" checked={!redeem} onChange={() => setRedeem(false)} /><div><strong>Earn points only</strong><span>Save the purchase from your POS receipt.</span></div></label>
-              <label className="loyal-reward"><input type="radio" name="loyalty-mode" checked={redeem} onChange={() => { setRedeem(true); setReceipt(""); setSeries(""); setDate(todayIST()); }} disabled={!customer.linked || !workspace.rewards.some((item) => item.active)} /><div><strong>Redeem a free item</strong><span>{!customer.linked ? "Requires a linked customer portal." : "The customer approves using their portal."}</span></div></label>
+              <label className="loyal-reward"><input type="radio" name="loyalty-mode" checked={redeem} onChange={() => { setRedeem(true); setReceipt(""); setSeries(""); setDate(todayIST()); }} disabled={!customer.linked || !activeRewards.some((item) => item.active)} /><div><strong>Redeem a free item</strong><span>{!customer.linked ? "Requires a linked customer portal." : "The customer approves using their portal."}</span></div></label>
             </fieldset>
-            {redeem && !claim && <fieldset className="loyal-rewards" disabled={Boolean(claimDraft)}><legend>Choose one reward</legend>{workspace.rewards.filter((item) => item.active).map((item) => {
+            {redeem && !claim && <fieldset className="loyal-rewards" disabled={Boolean(claimDraft)}><legend>Choose one reward</legend>{activeRewards.filter((item) => item.active).map((item) => {
               const unavailable = customer.available < item.cost ? "More available points needed" : amount === null ? "Enter the paid subtotal" : amount < item.minimum ? "Paid subtotal below minimum" : "";
               return <label className="loyal-reward" key={item.version}><input name="reward" type="radio" checked={reward === item.version} disabled={Boolean(unavailable)} onChange={() => setReward(item.version)} /><div><RewardCopy reward={item} />{unavailable && <span className="loyal-reward-note">{unavailable}</span>}</div><em>{item.cost} pts</em></label>;
             })}</fieldset>}
@@ -433,7 +452,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
       </div>
       <aside className="loyal-stack" aria-label="Loyalty summary">
         <section className="loyal-panel loyal-summary">
-          <PanelTitle icon={WalletCards} title={sale ? "Points recorded" : "Points preview"}>{reviewRate?.rate??cafe.rate} points per ₹100 paid</PanelTitle>
+          <PanelTitle icon={WalletCards} title={sale ? "Points recorded" : "Points preview"}>{reviewRate?.rate??activeRate} points per ₹100 paid</PanelTitle>
           <p className="loyal-big">{(sale?.earned ?? (bill && reviewRate ? previewPoints(bill.amount,reviewRate.rate) : estimate)).toLocaleString("en-IN")}<span>points earned</span></p>
           <p className="loyal-muted">New points become available tomorrow (IST).</p>
           {confirmedBalance && <Balances balance={confirmedBalance} />}

@@ -29,12 +29,34 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
  const errors:string[]=[]
  page.on("pageerror",error=>errors.push(error.name))
  await page.goto("/auth/sign-up?kind=owner")
+ await expect(page.locator(".auth-signup")).toBeVisible()
+ await expect(page.getByRole("heading",{name:"Get Started - It's Free",exact:true})).toBeVisible()
  await expect(page.locator('form.auth-form')).toHaveAttribute('method',/post/i)
- await page.getByLabel('Email address').fill(email)
- await page.getByLabel('Invitation code').fill(record.code)
+ await expect(page.getByLabel('Invitation type')).toHaveCount(0)
+ await expect(page.getByLabel('Invitation code')).toHaveCount(0)
+ await page.getByLabel('Full Name').fill("  Test Owner  ")
+ await page.getByLabel('Email',{exact:true}).fill(email)
+ await page.getByLabel('Mobile Number').fill("90000 00100")
+ await expect(page.locator(".auth-phone")).toHaveAttribute("data-dial","+91")
  await page.locator("input[name=password]:visible").fill("LocalCafeDemo26!")
+ await page.getByRole('button',{name:'Sign up today for free',exact:true}).click()
+ await expect(page.getByRole('heading',{name:'Enter your invitation code'})).toBeVisible()
+ await expect(page.getByLabel('Invitation type')).toHaveValue('owner')
+ await expect(page.getByLabel('Email',{exact:true})).toBeHidden()
+ await page.getByLabel('Invitation code').fill("123456")
+ await page.getByRole('button',{name:'Create account'}).click()
+ await expect(page.locator('form.auth-form').getByRole('alert')).toContainText('64-character')
+ await page.getByLabel('Invitation code').fill(record.code)
  await page.getByRole('button',{name:'Create account'}).click()
  await expect(page.getByRole('heading',{name:'Check your email'})).toBeVisible()
+ const metadata = new pg.Client({...checkLocal().database,database:"postgres"})
+ await metadata.connect()
+ try {
+   const {rows:[account]} = await metadata.query("select raw_user_meta_data->>'full_name' as full_name, raw_user_meta_data->>'mobile' as mobile from auth.users where email=$1",[email])
+   expect(account).toEqual({ full_name: "Test Owner", mobile: "+919000000100" })
+ } finally {
+   await metadata.end()
+ }
  await page.getByLabel('6-digit code').fill(await localCode(email,"Confirm"))
  await page.getByRole('button',{name:'Verify email code'}).click()
  await page.getByRole('link',{name:/Set up two-step verification/}).click()
@@ -45,6 +67,7 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
  const secret=(await page.locator('code.auth-secret').textContent())!.trim()
  await page.getByLabel('Authenticator code').fill(totp(secret))
  await page.getByRole('button',{name:'Verify code'}).click()
+ await expect(page.getByLabel("Invitation code")).toBeHidden()
  await page.getByLabel('Café name').fill("Test Café "+user.slice(-8))
  await page.getByLabel('First outlet name').fill("Test Outlet")
  await page.getByRole('button',{name:'Continue',exact:true}).click()
@@ -62,7 +85,7 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
  const login = async (password:string)=>{
    await page.getByRole("textbox",{name:"Email address"}).fill(email);
    await page.locator("input[name=password]:visible").fill(password);
-   await page.getByRole("button",{name:"Sign in",exact:true}).click();
+   await page.getByRole("button",{name:"Login to your Motherboard account",exact:true}).click();
  };
  const verify = async ()=>{
    await expect(page.getByLabel("Authenticator code")).toBeVisible();

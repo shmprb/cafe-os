@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { authDestination } from "@/components/auth/destinations";
+import { founderCookies, founderSite, founderDestination } from "../site";
 
 export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
@@ -17,6 +18,7 @@ export async function updateSession(request: NextRequest) {
   if (!url || !key) return response;
 
   const supabase = createServerClient(url, key, {
+    cookieOptions: founderSite() ? founderCookies : undefined,
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(cookies) {
@@ -30,6 +32,14 @@ export async function updateSession(request: NextRequest) {
   const claims = data?.claims;
 
   const portal = /^\/my(?:\/|$)/.test(path);
+  if (founderSite()) {
+    if (path === "/sign-in" || claims?.aal === "aal2") return response;
+    const login = new URL("/sign-in", process.env.CAFE_ORIGIN);
+    if (currentPath !== "/admin") login.searchParams.set("next", founderDestination(currentPath));
+    const redirected = NextResponse.redirect(login);
+    for (const cookie of response.cookies.getAll()) redirected.cookies.set(cookie);
+    return redirected;
+  }
   const gated = portal || /^\/(?:protected|onboarding|auth\/mfa)(?:\/|$)/.test(path);
   if (!claims && gated) {
     const login = new URL("/auth/login", request.url);
