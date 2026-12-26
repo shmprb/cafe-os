@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { IndianRupee } from "lucide-react";
 import { Avatar } from "@astryxdesign/core/Avatar";
@@ -19,20 +19,22 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { MediaTheme } from "@astryxdesign/core/theme";
-import { call, type Claim, type Customer, type Sale, type Workspace } from "@/lib/api";
+import { call, callOnce, type Claim, type Customer, type Sale, type Workspace } from "@/lib/api";
+import { newId, useLive } from "@/lib/live";
+import { isEmail, limit } from "@/lib/validation/typed";
 import { PageHeader, PageSection } from "@/components/layout/page";
-import { Empty, Notice } from "@/components/loyalty/ui";
+import { useNarrow } from "@/components/layout/width";
+import { Empty, failureText, Notice } from "@/components/loyalty/ui";
 import { Rolling } from "@/features/commerce/rolling";
-import { message, money, paidPaise, phoneNumber, todayIST } from "@/components/loyalty/format";
+import { money, paidPaise, phoneNumber, pointsText, todayIST } from "@/components/loyalty/format";
 import { foodPicture } from "@/features/rewards/picture";
-import { type CheckoutRequest as Request, type CheckoutBill as Bill, saveApprovalReference, readApprovalReferences, clearApprovalReference, claimScopeMatches, terminalClaimMessage, failureKind, previewPoints, confirmBillForCurrentRules } from "./logic";
+import { type CheckoutRequest as Request, type CheckoutBill as Bill, saveApprovalReference, findOpenApproval, clearApprovalReference, terminalClaimMessage, failureKind, previewPoints, confirmBillForCurrentRules } from "./logic";
+import { step, useStepFocus } from "@/components/layout/step-focus";
 import s from "./checkout.module.css";
 
 type IsoDate = NonNullable<React.ComponentProps<typeof DateInput>["value"]>;
 type Field = "phone" | "name" | "email" | "consent" | "receipt" | "date" | "series";
-const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function readSavedBill(key: string): Bill | null {
   try {
@@ -51,7 +53,8 @@ function saveBill(key: string, bill: Bill | null) {
   }
 }
 
-const points = (value: number) => value.toLocaleString("en-IN");
+const figure = (value: number) => value.toLocaleString("en-IN");
+const stillChecking = "Connection lost. Still checking for the answer.";
 
 const claimTitles: Record<Claim["status"], string> = {
   requested: "Awaiting approval", approved: "Approved", declined: "Declined", expired: "Expired",
@@ -94,8 +97,8 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const [bill, setBill] = useState<Bill | null>(null);
   const [mayEditBill, setMayEditBill] = useState(false);
   const [denied,setDenied]=useState(false);
-  const [restoring,setRestoring]=useState(true);
-  const [handoff,setHandoff]=useState<{waiting:boolean;title:string;text:string}|null>(null);
+  /** What is still being looked up from an earlier visit: first the kept receipt, then a reward without a receipt. */
+  const [restoring,setRestoring]=useState<"receipt"|"reward"|null>("receipt");
   const [reviewRate,setReviewRate]=useState<{rate:number;rule:string}|null>(null);
   const [liveCatalog,setLiveCatalog]=useState<{rate:number;rule:string;rewards:Workspace["rewards"]}|null>(null);
   const activeRate=liveCatalog?.rate??cafe?.rate??0;
@@ -105,8 +108,8 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
-  const [pollError, setPollError] = useState(false);
-  const stacked = useMediaQuery("(max-width: 1023px)");
+  const [room, stacked] = useNarrow(700);
+  const flow = useStepFocus();
   const operation = useRef(false);
   const lookupVersion = useRef(0);
   const phoneField = useRef<HTMLInputElement>(null);
@@ -135,85 +138,59 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     reserved: customer.reserved + claim.cost,
   } : customer);
 
+  /** Only lost access ends a sale. When a sign-in ends, everything stays in place for the same person to come back to. */
+  const fail = useCallback((failure: unknown) => {
+    if (failureKind(failure) === "no_access") setDenied(true);
+    else setError(failureText(failure));
+  }, []);
+
+  useEffect(() => {
+    if (denied) saveBill(storageKey, null);
+  }, [denied, storageKey]);
+
   useEffect(() => {
     let stopped=false;
-    let timer:number;
     async function resume(){
       if(!cafe)return;
       const saved=readSavedBill(storageKey);
-      if(saved && saved.c===cafe.id && workspace.outlets.some(o=>o.id===saved.o && o.active)){
-        setBill(saved);
-        setOutlet(saved.o);
-        if(saved.review==="quote"){
-          try{
-            const found=await call<Sale|null>("cafe_result",{c:saved.c,req:saved.req});
-            const freshWorkspace=found ? null : await call<Workspace>("cafe_workspace");
-            const fresh=freshWorkspace?.cafe;
-            if(stopped)return;
-            if(found){setSale(found);setBill(null);saveBill(storageKey,null)}
-            else if(fresh?.id===saved.c){
-              if(!freshWorkspace)return;
-              setReviewRate(fresh);
-              setLiveCatalog({rate:fresh.rate,rule:fresh.rule,rewards:freshWorkspace.rewards});
-            }else {setDenied(true);saveBill(storageKey,null)}
-          }catch(err){if(!stopped){if(failureKind(err)==="access"){setDenied(true);saveBill(storageKey,null)}else setError(message(err))}}
-        }
-        if(!stopped)setRestoring(false);
-        return;
-      }
-      try{
-        const refs=readApprovalReferences(localStorage,workspace.user,cafe.id);
-        for(const ref of refs){
-          if(!workspace.outlets.some(o=>o.active&&o.id===ref.outlet)){clearApprovalReference(localStorage,workspace.user,cafe.id,ref.outlet);continue;}
-          const status=await call<Claim|null>("cafe_checkout_claim",{c:cafe.id,o:ref.outlet,req:ref.claim});
+      if(!saved || saved.c!==cafe.id || !workspace.outlets.some(o=>o.id===saved.o && o.active)){setRestoring("reward");return}
+      setBill(saved);
+      setOutlet(saved.o);
+      if(saved.review==="quote"){
+        try{
+          const found=await call<Sale|null>("cafe_result",{c:saved.c,req:saved.req});
+          const freshWorkspace=found ? null : await call<Workspace>("cafe_workspace");
+          const fresh=freshWorkspace?.cafe;
           if(stopped)return;
-          if(status&&!claimScopeMatches(status,{cafe:cafe.id,outlet:ref.outlet}))continue;
-          const end=status&&terminalClaimMessage(status.status);
-          if(!status||end){
-            clearApprovalReference(localStorage,workspace.user,cafe.id,ref.outlet);
-            if(end)setError(end.text);
-            continue;
-          }
-          setHandoff(status.status==="approved"?
-            {waiting:false,title:"Approved reward without a receipt",text:"The points are held. Keep the original receipt. Ask the owner to open Recovery and complete or release this reward before you start again."}:
-            {waiting:true,title:"Pending approval",text:"Keep the receipt and wait for the customer to answer on their phone. Do not start another request."});
-          timer=window.setTimeout(resume,2500);
-          return;
-        }
-        setHandoff(null);
-      }catch(err){
-        if(stopped)return;
-        if(failureKind(err)==="access")setDenied(true);
-        else setHandoff({waiting:false,title:"Could not check for an open reward",text:"Keep the original receipt and ask the owner to check Recovery. Then check again here."});
+          if(found){setSale(found);setBill(null);saveBill(storageKey,null)}
+          else if(freshWorkspace && fresh?.id===saved.c){
+            setReviewRate(fresh);
+            setLiveCatalog({rate:fresh.rate,rule:fresh.rule,rewards:freshWorkspace.rewards});
+          }else setDenied(true);
+        }catch(failure){if(!stopped)fail(failure)}
       }
-      if(!stopped)setRestoring(false);
+      if(!stopped)setRestoring(null);
     }
-    timer=window.setTimeout(resume,0);
+    const timer=window.setTimeout(resume,0);
     return ()=>{stopped=true;window.clearTimeout(timer)};
-  },[storageKey,cafe,workspace.outlets,workspace.user]);
+  },[storageKey,cafe,workspace.outlets,fail]);
+
+  const left = useLive(cafe && restoring === "reward" && !denied ? cafe.id : null, (id) => findOpenApproval(
+    localStorage, workspace.user, id, outlets.map((item) => item.id),
+    (ref) => call<Claim | null>("cafe_checkout_claim", { c: id, o: ref.outlet, req: ref.claim }),
+  ), { every: 2500 });
+  if (left.data && !left.data.open) {
+    setRestoring(null);
+    setError(left.data.ended);
+  }
+
+  const answer = useLive(liveClaim ?? null, (id) => call<Claim>("cafe_claim", { claim: id, op: "status" }), { every: 2200 });
+  if (claim && answer.data?.id === claim.id && answer.data.status !== claim.status) setClaim(answer.data);
+  if (!denied && [left.failure, answer.failure].some((failure) => failure !== null && failureKind(failure) === "no_access")) setDenied(true);
 
   useEffect(() => {
-    if (!liveClaim) return;
-    let stopped = false;
-    let timer: number;
-    async function check() {
-      try {
-        const status = await call<Claim>("cafe_claim", { claim: liveClaim, op: "status" });
-        if (stopped) return;
-        setPollError(false);
-        if(terminalClaimMessage(status.status))clearApprovalReference(localStorage,workspace.user,status.c,status.o);
-        setClaim((current) => current?.id === status.id && (current.status === "requested" || current.status === "approved") ? status : current);
-        if (status.status !== "requested" && status.status !== "approved") return;
-      } catch (failure) {
-        if (stopped) return;
-        if(failureKind(failure)==="access"){setDenied(true);return;}
-        setPollError(true);
-      }
-      timer = window.setTimeout(check, 2200);
-    }
-    timer = window.setTimeout(check, 1000);
-    return () => { stopped = true; window.clearTimeout(timer); };
-  }, [liveClaim,workspace.user]);
+    if (claim && terminalClaimMessage(claim.status)) clearApprovalReference(localStorage, workspace.user, claim.c, claim.o);
+  }, [claim, workspace.user]);
 
   useEffect(() => {
     if (claimApproved) posField.current?.focus();
@@ -232,19 +209,26 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
       <Banner status="error" role="alert" title="Your access has changed" description="Stop here and keep the original receipt. Ask the owner to check Transactions and Recovery before you do anything else." />
     </VStack>
   );
+  const lost = left.failure !== null && failureText(left.failure, stillChecking);
+  const handoff = left.data?.open
+    ? left.data.open.status === "approved"
+      ? { waiting: false, title: "Approved reward without a receipt", text: "The points are held. Keep the original receipt. Ask the owner to open Recovery and complete or release this reward before you start again." }
+      : { waiting: true, title: "Pending approval", text: "Keep the receipt and wait for the customer to answer on their phone. Do not start another request." }
+    : lost ? { waiting: false, title: "Could not check for an open reward", text: "Keep the original receipt and ask the owner to check Recovery. Then check again here." } : null;
   if (handoff) return (
     <VStack gap={8}>
       <PageHeader title="Checkout" />
       <VStack gap={4}>
         <Banner status={handoff.waiting ? "info" : "warning"} role="status" title={handoff.title} description={handoff.text} />
+        {lost && <Text as="p" color="secondary">{lost}</Text>}
         <HStack gap={2} wrap="wrap">
           {cafe.role === "owner" && <Button variant="primary" label="Open Recovery" href="/protected/owner/recovery" />}
-          <Button variant={cafe.role === "owner" ? "secondary" : "primary"} label="Check again" onClick={() => window.location.reload()} />
+          <Button variant={cafe.role === "owner" ? "secondary" : "primary"} label="Check again" isLoading={busy === "check"} onClick={() => void run("check", left.check)} />
         </HStack>
       </VStack>
     </VStack>
   );
-  if (restoring) return <VStack gap={8}><PageHeader title="Checkout" /><Spinner label="Checking for an unfinished sale" /></VStack>;
+  if (restoring) return <VStack gap={8}><PageHeader title="Checkout" />{left.failure === null && <Spinner label="Checking for an unfinished sale" />}</VStack>;
 
   /** Marks the fields that need attention and moves to the first one. */
   function flag(found: Partial<Record<Field, string>>) {
@@ -297,13 +281,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     try {
       await action();
     } catch (failure) {
-      if(failureKind(failure)==="access"){
-        saveBill(storageKey,null);
-        setDenied(true);
-        clearLookup();
-        setPhone("");
-        setClaim(null);
-      }else setError(message(failure));
+      fail(failure);
     } finally {
       operation.current = false;
       setBusy("");
@@ -337,7 +315,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     if (!cafe || !number) return;
     if (flag({
       ...(name.trim() ? {} : { name: "Enter the customer’s name." }),
-      ...(!email.trim() || emailShape.test(email.trim()) ? {} : { email: "Enter a full email address, or leave this empty." }),
+      ...(!email.trim() || isEmail(email) ? {} : { email: "Enter a full email address, or leave this empty." }),
       ...(consent ? {} : { consent: "Tick this once the customer agrees to join." }),
     })) return;
     const version = lookupVersion.current;
@@ -354,7 +332,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     if (!cafe || !customer || amount === null || !selected || operation.current) return;
     if (!claimDraft && (amount < selected.minimum || customer.available < selected.cost || !customer.linked)) return;
     const request = claimDraft ?? {
-      c: cafe.id, o: outlet, customer: customer.id, version: selected.version, amount, req: crypto.randomUUID(), rule: activeRule,
+      c: cafe.id, o: outlet, customer: customer.id, version: selected.version, amount, req: newId(), rule: activeRule,
     };
     try {
       if(!saveApprovalReference(localStorage,workspace.user,cafe.id,outlet,request.req))throw Error();
@@ -365,12 +343,12 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     setClaimDraft(request);
     void run("request", async () => {
       try {
-        const response = await call<Claim>("cafe_request_reward", request);
+        const response = await callOnce<Claim>("cafe_request_reward", request);
         setClaim(response);
         setClaimDraft(null);
       } catch (failure) {
         const kind=failureKind(failure);
-        if (kind==="rejected" || kind==="quote") {setClaimDraft(null);clearApprovalReference(localStorage,workspace.user,cafe.id,outlet)}
+        if (kind==="refused" || kind==="quote") {setClaimDraft(null);clearApprovalReference(localStorage,workspace.user,cafe.id,outlet)}
         if (kind==="quote") {
           try {
             const fresh=await call<Workspace>("cafe_workspace");
@@ -385,10 +363,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
 
   function cancelClaim() {
     if (!claim) return;
-    void run("cancel", async () => {
-      setClaim(await call<Claim>("cafe_claim", { claim: claim.id, op: "cancel" }));
-      clearApprovalReference(localStorage,workspace.user,claim.c,claim.o);
-    });
+    void run("cancel", async () => setClaim(await answer.act(() => call<Claim>("cafe_claim", { claim: claim.id, op: "cancel" }))));
   }
 
   function continueEarning() {
@@ -396,7 +371,6 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     setReward("");
     setRedeem(false);
     setError("");
-    setPollError(false);
   }
 
   function record(unchanged: Bill, retry=false) {
@@ -412,14 +386,15 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
         if(!result && unchanged.review!=="quote")result=await call<Sale>("cafe_record_loyalty_sale",unchanged);
       }catch(failure){
         const kind=failureKind(failure);
-        if(kind==="access")throw failure;
+        // Without a sign-in or access nothing can be asked. The receipt stays kept, with the same request id.
+        if(!["unknown","refused","quote"].includes(kind))throw failure;
         try{result=await check()}catch(checkError){
-          if(failureKind(checkError)==="access")throw checkError;
+          if(failureKind(checkError)==="no_access")throw checkError;
           throw Error("We do not know yet whether this receipt was saved, so its status is unknown. Retry the same receipt to check. It will not be recorded twice.");
         }
         if(!result){
           if(kind!=="quote" || unchanged.claim){
-            if(kind==="rejected")setMayEditBill(true);
+            if(kind==="refused")setMayEditBill(true);
             throw failure;
           }
           const review={...unchanged,review:"quote" as const};
@@ -453,7 +428,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
       ...(!daily || /^[A-Z0-9_-]{1,20}$/.test(series) ? {} : { series: "Enter the series from the POS: letters, digits, hyphens or underscores." }),
     })) return;
     record({
-      c: cafe.id, o: outlet, customer: customer.id, req: crypto.randomUUID(), receipt_no: receipt.trim(), amount, rule: activeRule,
+      c: cafe.id, o: outlet, customer: customer.id, req: newId(), receipt_no: receipt.trim(), amount, rule: activeRule,
       ...(claimApproved && claim ? { claim: claim.id } : {}),
       ...(daily ? { series, business_day: date } : {}),
     });
@@ -464,7 +439,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const rate = reviewRate?.rate ?? activeRate;
   const earning = sale?.earned ?? (bill && reviewRate ? previewPoints(bill.amount, reviewRate.rate) : bill && bill.rule === activeRule ? previewPoints(bill.amount, activeRate) : estimate);
   const using = sale ? (sale.spent ? { cost: sale.spent, item: sale.item } : null) : claim && activeClaim ? claim : redeem && selected ? selected : null;
-  const problem = error && <Notice>{error}{error.includes("two-step") && <> <Link href="/auth/mfa">Verify sign-in</Link></>}</Notice>;
+  const problem = error && <Notice>{error}</Notice>;
   const working = Boolean(busy);
   const missing = redeem && !selected && !claim;
 
@@ -480,13 +455,13 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   );
 
   const recordedView = sale && (
-    <VStack as="section" gap={6} ref={recorded} tabIndex={-1} aria-label="Saved sale">
-      <Banner status="success" title="Loyalty recorded" description={sale.earned ? `${points(sale.earned)} ${sale.earned === 1 ? "point" : "points"} for ${sale.name}, usable from tomorrow (IST).` : `This receipt earned no points for ${sale.name} at the current rate.`} />
+    <VStack as="section" gap={6} ref={recorded} {...step} aria-label="Saved sale">
+      <Banner status="success" title="Loyalty recorded" description={sale.earned ? `${pointsText(sale.earned)} for ${sale.name}, usable from tomorrow (IST).` : `This receipt earned no points for ${sale.name} at the current rate.`} />
       <MetadataList>
         <MetadataListItem label="Receipt">{sale.receipt}</MetadataListItem>
         <MetadataListItem label="Customer">{sale.name}</MetadataListItem>
-        <MetadataListItem label="Points earned">{points(sale.earned)}</MetadataListItem>
-        {sale.spent > 0 && <MetadataListItem label="Points used">{points(sale.spent)}{sale.item && ` for ${sale.item}`}</MetadataListItem>}
+        <MetadataListItem label="Points earned">{figure(sale.earned)}</MetadataListItem>
+        {sale.spent > 0 && <MetadataListItem label="Points used">{figure(sale.spent)}{sale.item && ` for ${sale.item}`}</MetadataListItem>}
       </MetadataList>
       {stacked && balances}
       <HStack gap={2} wrap="wrap">
@@ -498,11 +473,11 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
 
   const rateReview = bill?.review === "quote" && reviewRate ? reviewRate : null;
   const billView = bill && (
-    <VStack as="section" gap={6} aria-label="Unconfirmed receipt" aria-busy={working}>
+    <VStack as="section" gap={6} {...step} aria-label="Unconfirmed receipt" aria-busy={working}>
       <Banner
         status={working ? "info" : "warning"} role="status"
         title={working ? "Saving receipt" : rateReview ? "Not saved yet: the rate changed" : "This receipt is not confirmed"}
-        description={rateReview ? `The rules changed before this sale was saved. At ${rateReview.rate} points per ₹100, this receipt earns ${previewPoints(bill.amount, rateReview.rate)} points.` : !working && !error ? "If the last save was interrupted, retry the same receipt. It will not be recorded twice." : undefined}
+        description={rateReview ? `The rules changed before this sale was saved. At ${pointsText(rateReview.rate)} per ₹100, this receipt earns ${pointsText(previewPoints(bill.amount, rateReview.rate))}.` : !working && !error ? "If the last save was interrupted, retry the same receipt. It will not be recorded twice." : undefined}
       />
       <MetadataList>
         <MetadataListItem label="Receipt">{bill.receipt_no}</MetadataListItem>
@@ -511,10 +486,10 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
       {problem}
       <HStack gap={2} wrap="wrap">
         {rateReview
-          ? <Button variant="primary" size="lg" label="Confirm and save this receipt" isLoading={working} onClick={() => record(confirmBillForCurrentRules(bill, rateReview.rule, crypto.randomUUID()))} />
+          ? <Button variant="primary" size="lg" label="Confirm and save this receipt" isLoading={working} onClick={() => record(confirmBillForCurrentRules(bill, rateReview.rule, newId()))} />
           : <Button variant="primary" size="lg" label="Retry same receipt" isLoading={working} onClick={() => record(bill, true)} />}
         {!rateReview && mayEditBill && (customer
-          ? <Button size="lg" label="Edit receipt details" isDisabled={working} onClick={() => { setBill(null); setMayEditBill(false); saveBill(storageKey, null); }} />
+          ? <Button size="lg" label="Edit receipt details" isDisabled={working} onClick={() => { setBill(null); setMayEditBill(false); saveBill(storageKey, null); window.requestAnimationFrame(() => receiptField.current?.focus()); }} />
           : <Button size="lg" label="Clear unsaved receipt" isDisabled={working} onClick={nextSale} />)}
       </HStack>
       {mayEditBill && !customer && bill.claim && (cafe.role === "owner"
@@ -524,7 +499,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   );
 
   const claimView = claim && (
-    <VStack gap={4} role="status" aria-label="Reward approval">
+    <VStack gap={4} role="status" aria-label="Reward approval" {...step}>
       <Banner
         status={claimWaiting ? "info" : claimApproved ? "success" : "warning"}
         title={claimTitles[claim.status]}
@@ -533,7 +508,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
           : terminalClaimMessage(claim.status)?.text}
         endContent={claimWaiting ? <Countdown expires={claim.expires} /> : undefined}
       />
-      {pollError && claimWaiting && <Text as="p" color="secondary">Connection lost. Still checking for the answer.</Text>}
+      {claimWaiting && answer.failure !== null && <Text as="p" color="secondary">{failureText(answer.failure, stillChecking)}</Text>}
       {!claimApproved && problem}
       {claim.status === "completed" ? <HStack><Button variant="primary" label="Start next sale" onClick={nextSale} /></HStack>
         : claimWaiting ? <HStack><Button label="Cancel request" isLoading={busy === "cancel"} isDisabled={working && busy !== "cancel"} onClick={cancelClaim} /></HStack>
@@ -547,7 +522,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const customerView = customer && (
     <>
       <Divider />
-      <HStack as="section" aria-label="Customer">
+      <HStack as="section" aria-label="Customer" {...step}>
         <HStack gap={3} vAlign="center">
           <Avatar name={customer.name} size="lg" tooltip={false} aria-hidden="true" />
           <VStack gap={0.5}>
@@ -568,7 +543,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
       )}
       <TextInput
         ref={amountField} label="Paid subtotal" size="lg" width="100%" startIcon={IndianRupee} inputMode="decimal" autoComplete="off" placeholder="0.00"
-        description="What they paid for food and drink, before tax. Leave out the free item."
+        description="What they paid for food and drink, before GST. Leave out the free item."
         value={subtotal} isDisabled={locked} onChange={(value) => { setSubtotal(value); setReward(""); }}
         status={subtotal && amount === null ? { type: "error", message: "Enter an amount from ₹0.01 to ₹10,00,000, with up to two decimal places." } : undefined}
       />
@@ -584,12 +559,12 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
         >
           <RadioListItem value="none" label="No reward, earn points only" />
           {rewards.map((item) => {
-            const unavailable = customer.available < item.cost ? `Needs ${points(item.cost - customer.available)} more points` : amount === null ? "Enter the paid subtotal first" : amount < item.minimum ? `Needs a paid subtotal of ${money(item.minimum)}` : "";
+            const unavailable = customer.available < item.cost ? `Needs ${pointsText(item.cost - customer.available)} more` : amount === null ? "Enter the paid subtotal first" : amount < item.minimum ? `Needs a paid subtotal of ${money(item.minimum)}` : "";
             return (
               <RadioListItem
                 key={item.version} value={item.version} isDisabled={Boolean(unavailable)} label={item.item}
                 description={<Text type="supporting" color="inherit">{item.size}, with {money(item.minimum)} or more paid.{unavailable && ` ${unavailable}.`}</Text>}
-                endContent={<Text color="inherit" hasTabularNumbers textWrap="nowrap">{points(item.cost)} points</Text>}
+                endContent={<Text color="inherit" hasTabularNumbers textWrap="nowrap">{pointsText(item.cost)}</Text>}
               />
             );
           })}
@@ -597,7 +572,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
       ) : <Text as="p" color="secondary">To use a reward, {firstName} first links their account by email. This sale can still earn points.</Text>)}
       {redeem && !claim && selected && (
         <VStack gap={4}>
-          <Text as="p">{firstName} approves this on their phone. {points(selected.cost)} points are held once they do.</Text>
+          <Text as="p">{firstName} approves this on their phone. {pointsText(selected.cost)} will be held once they do.</Text>
           {problem}
           <HStack><Button variant="primary" size="lg" label={claimDraft && !working ? "Retry same request" : "Request customer approval"} isLoading={busy === "request"} isDisabled={working && busy !== "request"} onClick={requestReward} /></HStack>
         </VStack>
@@ -608,15 +583,15 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
 
   const daily = outletObject.numbering === "daily";
   const receiptView = showReceipt && (
-    <VStack as="section" ref={posField} tabIndex={-1} aria-label="POS receipt" gap={6}>
+    <VStack as="section" ref={posField} {...step} aria-label="POS receipt" gap={6}>
       <Divider />
       <PageSection title="Receipt" description="Take payment in the POS first, then copy the number from its receipt.">
         <form method="post" noValidate onSubmit={submitReceipt}>
           <VStack gap={4}>
             <Grid columns={{ minWidth: 200, repeat: "fit" }} gap={4}>
-              <TextInput ref={receiptField} label="POS receipt number" isRequired size="lg" value={receipt} hasSpellCheck={false} autoComplete="off" status={status("receipt")} onChange={(value) => { setReceipt(value.slice(0, 64)); settle("receipt"); }} />
+              <TextInput ref={receiptField} label="POS receipt number" isRequired size="lg" value={receipt} hasSpellCheck={false} autoComplete="off" status={status("receipt")} onChange={(value) => { setReceipt(limit(value, 64)); settle("receipt"); }} />
               {daily && <DateInput ref={dateField} label="Business date (IST)" isRequired size="lg" max={todayIST() as IsoDate} value={(date || undefined) as IsoDate | undefined} status={status("date")} onChange={(value) => { setDate(value ?? ""); settle("date"); }} />}
-              {daily && <TextInput ref={seriesField} label="Receipt series" isRequired size="lg" value={series} placeholder="TILL1" autoCapitalize="characters" hasSpellCheck={false} autoComplete="off" status={status("series")} onChange={(value) => { setSeries(value.toUpperCase().slice(0, 20)); settle("series"); }} />}
+              {daily && <TextInput ref={seriesField} label="Receipt series" isRequired size="lg" value={series} placeholder="TILL1" autoCapitalize="characters" hasSpellCheck={false} autoComplete="off" status={status("series")} onChange={(value) => { setSeries(limit(value.toUpperCase(), 20)); settle("series"); }} />}
             </Grid>
             {problem}
             <HStack><Button type="submit" variant="primary" size="lg" label="Save loyalty sale" isDisabled={working} /></HStack>
@@ -645,8 +620,8 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
             <form method="post" noValidate onSubmit={register}>
               <VStack gap={4}>
                 <Grid columns={{ minWidth: 220 }} gap={4}>
-                  <TextInput ref={nameField} label="Customer name" isRequired hasAutoFocus autoComplete="off" value={name} isDisabled={working} status={status("name")} onChange={(value) => { setName(value.slice(0, 100)); settle("name"); }} />
-                  <TextInput ref={emailField} label="Email" isOptional type="email" autoComplete="off" description="Used to make a code that links their account" value={email} isDisabled={working} status={status("email")} onChange={(value) => { setEmail(value.slice(0, 254)); settle("email"); }} />
+                  <TextInput ref={nameField} label="Customer name" isRequired hasAutoFocus autoComplete="off" value={name} isDisabled={working} status={status("name")} onChange={(value) => { setName(limit(value, 100)); settle("name"); }} />
+                  <TextInput ref={emailField} label="Email" isOptional type="email" autoComplete="off" description="Used to make a code that links their account" value={email} isDisabled={working} status={status("email")} onChange={(value) => { setEmail(limit(value, 254)); settle("email"); }} />
                 </Grid>
                 <Card variant="muted">
                   <VStack gap={2}>
@@ -673,11 +648,11 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
       <PageHeader title="Checkout">
         {outlets.length > 1
           ? <Selector label="Outlet" width={220} value={outlet} isDisabled={locked || busy === "register"} options={outlets.map((item) => ({ value: item.id, label: item.name }))} onChange={(value) => { if (!value || value === outlet) return; setOutlet(value); clearLookup(); }} />
-          : <Text weight="semibold">{outletObject.name}</Text>}
+          : <HStack vAlign="center" style={{ alignSelf: "center" }}><Text weight="semibold">{outletObject.name}</Text></HStack>}
       </PageHeader>
-      <Stack direction={stacked ? "vertical" : "horizontal"} gap={8} vAlign={stacked ? undefined : "start"}>
+      <div ref={room}><Stack direction={stacked ? "vertical" : "horizontal"} gap={8} vAlign={stacked ? undefined : "start"}>
         <StackItem size="fill">
-          <VStack gap={6}>{recordedView || billView || entryView}</VStack>
+          <VStack gap={6} ref={flow}>{recordedView || billView || entryView}</VStack>
         </StackItem>
         <StackItem as="aside" aria-label="Points for this sale" className={stacked ? s.strip : undefined} style={stacked ? undefined : { width: 320, flexShrink: 0, position: "sticky", top: "var(--spacing-6)" }}>
           <MediaTheme mode="dark">
@@ -691,15 +666,15 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
                   <Heading level={stacked ? 4 : 2} accessibilityLevel={2}>{sale ? "Points recorded" : "This sale earns"}</Heading>
                   <Text type={stacked ? "large" : "display-1"} weight={stacked ? "bold" : undefined} textWrap="nowrap" hasTabularNumbers><Rolling value={earning} /> {earning === 1 ? "point" : "points"}</Text>
                 </Stack>
-                <Text color="secondary">{rate} points per ₹100 paid</Text>
-                {!stacked && using && <Text as="p"><Text weight="semibold">{points(using.cost)} points</Text> {sale ? "used" : claimApproved ? "held" : "to be used"} for {using.item}</Text>}
+                <Text color="secondary">{pointsText(rate)} per ₹100 before GST</Text>
+                {!stacked && using && <Text as="p"><Text weight="semibold">{pointsText(using.cost)}</Text> {sale ? "used" : claimApproved ? "held" : "to be used"} for {using.item}</Text>}
                 {!stacked && balances && <><Divider />{balances}</>}
                 {!stacked && <><Divider /><Text as="p" color="secondary">New points can be used from tomorrow (IST).{!customer && !sale && !bill && ` Points work at every ${cafe.name} outlet. Payment and receipts stay in your POS.`}</Text></>}
               </VStack>
             </div>
           </MediaTheme>
         </StackItem>
-      </Stack>
+      </Stack></div>
     </VStack>
   );
 }

@@ -14,6 +14,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { MediaTheme } from "@astryxdesign/core/theme";
 import { PageHeader } from "@/components/layout/page";
 import { call, type Outlet } from "@/lib/api";
+import { limit } from "@/lib/validation/typed";
 import { EditDialog, useEditor, useForm, useSave } from "./manage";
 import s from "./objects.module.css";
 import { ReceiptMode } from "./receipt-mode";
@@ -68,7 +69,7 @@ function OutletForm({ outlet, isLast, isOpen, busy, error, onClose, save }: { ou
 
   return (
     <EditDialog title={outlet ? "Edit " + outlet.name : "Add an outlet"} save="Save outlet" isOpen={isOpen} saving={busy === "save"} busy={Boolean(busy)} error={error} onSubmit={submit} onClose={onClose}>
-      <TextInput label="Outlet name" isRequired value={values.name} autoComplete="off" status={status("name")} onChange={(value) => set("name", value.slice(0, 100))} />
+      <TextInput label="Outlet name" isRequired value={values.name} autoComplete="off" status={status("name")} onChange={(value) => set("name", limit(value, 100))} />
       <ReceiptMode value={outlet?.numbering} />
       {outlet && <Switch label="Active" description="Staff cannot use an inactive outlet at checkout." value={values.active} isDisabled={isLast && outlet.active} disabledMessage="Keep one active outlet." onChange={(value) => set("active", value)} />}
     </EditDialog>

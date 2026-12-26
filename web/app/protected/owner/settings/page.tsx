@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { VStack } from "@astryxdesign/core/Layout";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { PageHeader, PageSection } from "@/components/layout/page";
+import { Page, PageHeader, PageSection } from "@/components/layout/page";
 import { loadOwner } from "@/features/owner/access";
 import { LoadingPage } from "@/features/owner/states";
 
@@ -16,7 +16,7 @@ function Fact({ children, note }: { children: string; note: string }) {
 async function Settings() {
   const { cafe, email } = await loadOwner();
   return (
-    <VStack gap={8} maxWidth={720}>
+    <VStack gap={8}>
       <PageHeader title="Settings" />
       <PageSection title="Restaurant">
         <MetadataList label={{ width: 140 }}>
@@ -35,6 +35,6 @@ async function Settings() {
   );
 }
 
-export default function Page() {
-  return <Suspense fallback={<LoadingPage title="Settings" label="Loading settings" />}><Settings /></Suspense>;
+export default function SettingsPage() {
+  return <Page width="record"><Suspense fallback={<LoadingPage title="Settings" label="Loading settings" />}><Settings /></Suspense></Page>;
 }

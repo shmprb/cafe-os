@@ -1,2 +1,4 @@
-.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--spacing-2) var(--spacing-4); margin: 0; }
+/* May shrink inside any parent, so it always measures the room it is given and never what is in it. */
+.box { min-width: 0; width: 100%; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--spacing-2) var(--spacing-4); margin: 0; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }

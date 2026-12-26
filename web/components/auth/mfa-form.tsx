@@ -18,7 +18,7 @@ import { authFailureMessage } from "./policy";
 
 type Enrollment = { id: string; qr_code: string; secret: string };
 
-export function MfaForm({ factor, stale, destination, unavailable }: { factor?: string; stale: string[]; destination: string; unavailable: boolean }) {
+export function MfaForm({ factor, destination, unavailable }: { factor?: string; destination: string; unavailable: boolean }) {
   const hydrated = useHydrated();
   const code = useField(6, digits);
   const [enrollment, setEnrollment] = useState<Enrollment>();
@@ -34,9 +34,8 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
     if (factorId && !passes([code, codeProblem(code)])) return;
     setBusy(true);
     setError("");
-    const { mfa } = createClient().auth;
-
     try {
+      const { auth: { mfa } } = await createClient();
       if (factorId) {
         const { error } = await mfa.challengeAndVerify({ factorId, code: code.value });
         if (error) throw error;
@@ -44,8 +43,12 @@ export function MfaForm({ factor, stale, destination, unavailable }: { factor?: 
         return;
       }
 
-      for (const factorId of stale) {
-        const { error } = await mfa.unenroll({ factorId });
+      // A set-up that was started and never finished blocks a new one. They are looked up now, so pressing again always works.
+      const { data: known, error: unread } = await mfa.listFactors();
+      if (unread) throw unread;
+      for (const { id, factor_type, status } of known.all) {
+        if (factor_type !== "totp" || status === "verified") continue;
+        const { error } = await mfa.unenroll({ factorId: id });
         if (error) throw error;
       }
       const { data, error } = await mfa.enroll({ factorType: "totp", issuer: "Maître" });

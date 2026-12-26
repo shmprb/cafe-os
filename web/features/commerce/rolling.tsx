@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { formatPoints } from "./logic";
 
-/** Rolls a number to its new value. Jumps straight there when motion is reduced. */
+/** Rolls a number to its new value. Jumps straight there when motion is reduced. A figure is never split over two lines. */
 export function Rolling({ value, name, delay = 0 }: { value: number; name?: string; delay?: number }) {
   const [shown, setShown] = useState(value);
   const from = useRef(value);
@@ -20,5 +20,5 @@ export function Rolling({ value, name, delay = 0 }: { value: number; name?: stri
     });
     return () => cancelAnimationFrame(frame);
   }, [value, delay]);
-  return <span data-balance={name}>{formatPoints(shown)}</span>;
+  return <span data-balance={name} style={{ whiteSpace: "nowrap" }}>{formatPoints(shown)}</span>;
 }

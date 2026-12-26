@@ -8,6 +8,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { directoryFilters, directoryHref } from "@/lib/validation/admin";
+import { limit } from "@/lib/validation/typed";
 
 const states = [
   { value: "all", label: "Any status" },
@@ -48,7 +49,7 @@ export function DirectoryFilters() {
         label="Filter businesses"
         gap={2}
         startContent={<HStack gap={2} vAlign="center" wrap="wrap">
-          <TextInput label="Search businesses" isLabelHidden type="search" htmlName="q" width={300} startIcon="search" value={text} placeholder="Name or full business ID" autoComplete="off" hasSpellCheck={false} onChange={(value) => setText(value.slice(0, 100))} />
+          <TextInput label="Search businesses" isLabelHidden type="search" htmlName="q" width={300} startIcon="search" value={text} placeholder="Name or full business ID" autoComplete="off" hasSpellCheck={false} onChange={(value) => setText(limit(value, 100))} />
           <Button type="submit" label="Search" isLoading={pending} />
           <Selector label="Status" isLabelHidden htmlName="state" width={150} value={state} options={states} onChange={(value) => apply({ state: value })} />
           <Selector label="Manual review" isLabelHidden htmlName="review" width={180} value={review} options={reviews} onChange={(value) => apply({ review: value })} />

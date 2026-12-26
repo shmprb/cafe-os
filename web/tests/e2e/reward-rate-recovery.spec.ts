@@ -61,7 +61,7 @@ test("changed rate cancels a waiting reward and lets the cashier request again a
   await choosePremiumCoffee(page);
   await page.getByRole("button", { name: "Request customer approval" }).click();
   await expect(page.getByText(/rules changed\. review the updated rate/i)).toBeVisible();
-  await expect(page.getByText("20 points per ₹100 paid").first()).toBeVisible();
+  await expect(page.getByText("20 points per ₹100 before GST").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry same request" })).toHaveCount(0);
   await page.getByRole("button", { name: "Request customer approval" }).click();
   await expect(page.getByText("Awaiting approval", { exact: true })).toBeVisible();

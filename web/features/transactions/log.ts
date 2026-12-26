@@ -1,4 +1,4 @@
-import { money } from "@/components/loyalty/format";
+import { money, pointsText } from "@/components/loyalty/format";
 
 export type AuditEvent = { id: string; action: string; at: string; actor: string; outlet: string | null; subject: string; details: Record<string, unknown> | null };
 type Details = Record<string, unknown>;
@@ -26,7 +26,11 @@ const actions: Record<string, string | ((details: Details) => string)> = {
   reward_pause: "paused a reward",
   reward_resume: "resumed a reward",
   reward_activate: "turned loyalty on",
-  earn_rate_changed: (d) => `set the earn rate to ${text(d.rate)} points for every ₹100`,
+  // The first workspaces stored the rate under its column name.
+  earn_rate_changed: (d) => {
+    const rate = d.rate ?? d.points_per_hundred;
+    return typeof rate === "number" ? `set the earn rate to ${pointsText(rate)} for every ₹100` : "changed the earn rate";
+  },
   menu_saved: (d) => `saved ${text(d.name)} on the menu${typeof d.price === "number" ? " at " + money(d.price) : ""}`,
   menu_pause: "paused a menu item",
   menu_resume: "put a menu item back on the menu",
@@ -38,7 +42,7 @@ const actions: Record<string, string | ((details: Details) => string)> = {
   order_preparing: (d) => `started preparing ${order(d)}`,
   order_ready: (d) => `marked ${order(d)} as ready`,
   order_served: (d) => `marked ${order(d)} as served`,
-  order_paid: (d) => `marked ${order(d)} as paid${typeof d.earned === "number" ? `, adding ${d.earned} points` : ""}`,
+  order_paid: (d) => `marked ${order(d)} as paid${typeof d.earned === "number" ? `, adding ${pointsText(d.earned)}` : ""}`,
   order_cancelled: (d) => `cancelled ${order(d)}`,
   staff_invited: "invited someone to the team",
   staff_joined: "joined the team",

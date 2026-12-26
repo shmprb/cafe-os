@@ -8,18 +8,18 @@ import { Drawer } from "@astryxdesign/core/Drawer";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Grid } from "@astryxdesign/core/Grid";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useToast } from "@astryxdesign/core/Toast";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { call, type Sale, type Workspace } from "@/lib/api";
+import { limit } from "@/lib/validation/typed";
 import { PageHeader } from "@/components/layout/page";
-import { Empty, Notice } from "@/components/loyalty/ui";
+import { useNarrow } from "@/components/layout/width";
+import { Empty, NotLoaded } from "@/components/loyalty/ui";
 import { Pager, SalesTable } from "@/components/loyalty/sales";
-import { message } from "@/components/loyalty/format";
+import { step, useStepFocus } from "@/components/layout/step-focus";
 import { SaleDetail } from "./sale-detail";
 
 type IsoDate = NonNullable<React.ComponentProps<typeof DateInput>["value"]>;
@@ -38,13 +38,15 @@ export function TransactionHistory({ workspace, initial }: { workspace: Workspac
   const [onlyInitial, setOnlyInitial] = useState(Boolean(initial.sale || initial.customer));
   const [params, setParams] = useState<HistoryParams>(() => ({ c: c ?? "", ...(initial.sale ? { sale: initial.sale } : {}), ...(initial.customer ? { customer: initial.customer } : {}), page_no: 0 }));
   const [sales, setSales] = useState<Sale[] | null>(null);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<unknown>(null);
   const [selected, setSelected] = useState<Sale | null>(null);
   const [open, setOpen] = useState(false);
   const [working, setWorking] = useState(false);
   const [dayError, setDayError] = useState("");
   const endDay = useRef<HTMLInputElement>(null);
-  const narrow = useMediaQuery("(max-width: 767px)");
+  // Three filters fit side by side from here. Below it the less used ones fold away.
+  const [filters, narrow] = useNarrow(600);
+  const area = useStepFocus();
   const showToast = useToast();
 
   useEffect(() => {
@@ -52,7 +54,7 @@ export function TransactionHistory({ workspace, initial }: { workspace: Workspac
     let stopped = false;
     void call<Sale[]>("cafe_history", params).then(
       (rows) => { if (!stopped) { setSales(rows); if (params.sale && rows[0]) { setSelected(rows[0]); setOpen(true); } } },
-      (failure) => { if (!stopped) setError(message(failure)); },
+      (reason) => { if (!stopped) setFailure(reason); },
     );
     return () => { stopped = true; };
   }, [c, params]);
@@ -62,7 +64,7 @@ export function TransactionHistory({ workspace, initial }: { workspace: Workspac
 
   function load(next: HistoryParams) {
     setSales(null);
-    setError("");
+    setFailure(null);
     setParams(next);
   }
 
@@ -99,12 +101,12 @@ export function TransactionHistory({ workspace, initial }: { workspace: Workspac
   </>;
 
   return (
-    <VStack gap={6}>
+    <VStack gap={6} ref={area}>
       <PageHeader title={owner ? "Transactions" : "My transactions"} description={owner ? undefined : "Sales you recorded at your outlets."} />
-      <form method="post" noValidate onSubmit={search} aria-label="Filter transactions">
+      <form ref={filters} method="post" noValidate onSubmit={search} aria-label="Filter transactions">
         <VStack gap={4}>
           <Grid columns={{ minWidth: 185, max: 5 }} gap={3}>
-            <TextInput label="Receipt number" width="100%" value={filter.search} autoComplete="off" hasSpellCheck={false} onChange={(value) => setFilter({ ...filter, search: value.slice(0, 100) })} />
+            <TextInput label="Receipt number" width="100%" value={filter.search} autoComplete="off" hasSpellCheck={false} onChange={(value) => setFilter({ ...filter, search: limit(value, 100) })} />
             {!narrow && scope}
           </Grid>
           {narrow && <Collapsible trigger="Outlet, dates and status" defaultIsOpen={false}><Grid columns={{ minWidth: 185 }} gap={3}>{scope}</Grid></Collapsible>}
@@ -118,12 +120,14 @@ export function TransactionHistory({ workspace, initial }: { workspace: Workspac
           </HStack>
         </VStack>
       </form>
-      {error && <Notice>{error} {error.includes("two-step") && <Link href="/auth/mfa">Verify sign-in</Link>}</Notice>}
-      {sales === null && !error && <Spinner label="Loading transactions" />}
+      <VStack as="section" gap={6} aria-label="Results" {...step}>
+      {failure !== null && <NotLoaded failure={failure} retry={() => load({ ...params })} />}
+      {sales === null && failure === null && <Spinner label="Loading transactions" />}
       {sales && (sales.length
         ? <SalesTable sales={sales} selected={open ? selected?.id : undefined} onSelect={(sale) => { setSelected(sale); setOpen(true); }} />
         : <EmptyState headingLevel={2} title="No transactions found" description={applied || onlyInitial ? "Check the receipt number, or try another outlet, status or date range." : "Sales appear here as soon as they are saved in Checkout or an order is marked as paid."} />)}
       {sales && <Pager page={params.page_no} next={sales.length === 25} onChange={(page) => load({ ...params, page_no: page })} />}
+      </VStack>
       <Drawer isOpen={open && Boolean(selected)} onOpenChange={(next) => { if (!next && !working) setOpen(false); }} label={selected ? `Receipt ${selected.receipt}` : "Receipt"} width={440} purpose="form" padding={6}>
         {selected && <SaleDetail
           key={selected.id} sale={selected} cafe={cafe.id} owner={owner} recoveryClaim={onlyInitial && selected.id === initial.sale ? initial.claim : undefined}

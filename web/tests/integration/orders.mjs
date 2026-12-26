@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { randomUUID as id } from "node:crypto";
+
+// Two people act at the same moment. Each pair runs on separate connections, so only the database can settle it.
+export async function testOrders(db, rpc, { c, outlet, owner, staff, buyer, person }) {
+  const dish = await rpc(owner, "menu_manage", [c, "save", null, "Soup", "", "Food", 10000, true]);
+  const table = await rpc(owner, "manage_table", [c, "add", null, outlet, "Window"]);
+  const { token } = (await rpc(owner, "tables", [c])).find((t) => t.id === table);
+  const basket = JSON.stringify([{ id: dish, quantity: 1 }]);
+  const orders = async () => (await rpc(staff, "orders", [c, outlet])).filter((o) => o.status !== "cancelled");
+  const won = (results) => results.filter((r) => r.status === "fulfilled").map((r) => r.value);
+  const why = (results) => results.filter((r) => r.status === "rejected").map((r) => r.reason.message);
+
+  const twin = [c, outlet, null, person, basket, null, id()];
+  const [first, again] = await Promise.all([
+    rpc(staff, "staff_order_create", twin),
+    rpc(staff, "staff_order_create", twin),
+  ]);
+  assert.equal(first.id, again.id);
+  // The same id from someone else, sent while the first is still being saved.
+  const shared = id();
+  const clash = await Promise.allSettled([
+    rpc(owner, "staff_order_create", [...twin.slice(0, 6), shared]),
+    rpc(staff, "staff_order_create", [...twin.slice(0, 6), shared]),
+  ]);
+  assert.equal(won(clash).length, 1);
+  assert.match(why(clash)[0], /REQUEST_CONFLICT/);
+
+  // Two phones signed in as one customer race for the last place under the limit.
+  const phone = await buyer.second();
+  try {
+    for (let n = (await orders()).length; n < 9; n++) await rpc(buyer.client, "order_place", [token, basket, null, id()]);
+    const race = await Promise.allSettled([
+      rpc(buyer.client, "order_place", [token, basket, null, id()]),
+      rpc(phone, "order_place", [token, basket, null, id()]),
+    ]);
+    assert.equal(won(race).length, 1);
+    assert.match(why(race)[0], /10 open orders/);
+  } finally {
+    await phone.end();
+  }
+
+  // Two members of staff mark one order paid.
+  const paid = await Promise.all([
+    rpc(owner, "order_update", [first.id, "mark_paid"]),
+    rpc(staff, "order_update", [first.id, "mark_paid"]),
+  ]);
+  assert.deepEqual(paid.map((o) => [o.earned, o.points]), [[10, "added"], [10, "added"]]);
+  const { rows } = await db.query("select 1 from public.loyalty_receipts where number=$1", [first.number]);
+  assert.equal(rows.length, 1);
+
+  // The owner closes the outlet while an order is being placed there. Never both.
+  for (const o of await orders()) {
+    if (o.payment === "unpaid") await rpc(staff, "order_update", [o.id, "cancel", "Test"]);
+    else for (const step of ["start_preparing", "mark_ready", "mark_served"]) await rpc(staff, "order_update", [o.id, step]);
+  }
+  const close = (open) => rpc(owner, "manage_team", [c, "edit_outlet", outlet, null, "B", "daily", open]);
+  for (let round = 0; round < 12; round++) {
+    const place = () => rpc(buyer.client, "order_place", [token, basket, null, id()]);
+    const both = await Promise.allSettled(round % 2 ? [close(false), place()] : [place(), close(false)]);
+    assert.equal(won(both).length, 1, why(both).join());
+    const { rows: [state] } = await db.query(
+      "select o.active,(select count(*)::int from public.orders x where x.outlet_id=o.id and x.unsettled) open from public.outlets o where o.id=$1",
+      [outlet],
+    );
+    assert.deepEqual(state, state.active ? { active: true, open: 1 } : { active: false, open: 0 });
+    if (!state.active) await close(true);
+    for (const o of await orders()) if (o.payment === "unpaid") await rpc(owner, "order_update", [o.id, "cancel", "Test"]);
+  }
+  console.log("PASS repeated orders, shared ids, the open order limit, double payment and closing an outlet, each from two sessions");
+}

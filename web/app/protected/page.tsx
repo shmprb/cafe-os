@@ -4,6 +4,8 @@ import { Center } from "@astryxdesign/core/Center";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { loadWorkspace } from "@/lib/workspace";
 
+export const metadata = { title: "Workspace" };
+
 async function WorkspaceHome(): Promise<never> {
   const { cafe, links, aal } = await loadWorkspace();
   if (!cafe) redirect(links.length ? "/my" : "/onboarding");

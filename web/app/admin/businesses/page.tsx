@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@/components/layout/page";
 import { createFounderClient as createClient } from "@/lib/supabase/founder";
 import { directoryFilters, directoryHref } from "@/lib/validation/admin";
 import { DirectoryFilters } from "@/features/admin/directory-filters";
@@ -48,12 +48,14 @@ async function Results({ searchParams }: Query) {
 
 export default function BusinessDirectoryPage(props: Query) {
   return (
-    <VStack gap={8}>
-      <PageHeader title="Businesses" />
-      <RowKeys gap={6}>
-        <Suspense><DirectoryFilters /></Suspense>
-        <Suspense fallback={<Spinner label="Loading businesses" />}><Results {...props} /></Suspense>
-      </RowKeys>
-    </VStack>
+    <Page>
+      <VStack gap={8}>
+        <PageHeader title="Businesses" />
+        <RowKeys gap={6}>
+          <Suspense><DirectoryFilters /></Suspense>
+          <Suspense fallback={<Spinner label="Loading businesses" />}><Results {...props} /></Suspense>
+        </RowKeys>
+      </VStack>
+    </Page>
   );
 }

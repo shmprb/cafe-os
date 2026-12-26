@@ -1,5 +1,8 @@
 {
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "marketing": "node scripts/marketing.mjs",
     "test:install": "node scripts/check-install.mjs",

@@ -114,7 +114,7 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
    await expect(page.locator("input[name=password]:visible")).toHaveCount(0);
    await page.getByLabel("Authenticator code").fill(totp(secret)==="000000"?"111111":"000000");
    await page.getByRole("button",{name:"Verify code"}).click();
-   await expect(page.getByRole("alert")).toBeVisible();
+   await expect(page.getByRole("alert").filter({hasText:"authenticator code is wrong"})).toBeVisible();
    await verify();
    await page.locator("input[name=password]:visible").fill(password);
    await page.getByRole("button",{name:"Save password"}).click();
@@ -123,7 +123,7 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
    const target="/protected/transactions?sale="+randomUUID()+"&claim="+randomUUID();
    await page.goto(target);
    await login(index===0?current:changed);
-   await expect(page.getByRole("alert")).toBeVisible();
+   await expect(page.getByRole("alert").filter({hasText:/password/i})).toBeVisible();
    await login(password);
    await verify();
    await expect(page).toHaveURL(new URL(target,baseURL).href);

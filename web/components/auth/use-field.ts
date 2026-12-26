@@ -1,24 +1,26 @@
 "use client";
 
 import { useId, useLayoutEffect, useState } from "react";
+import { isEmail, limit, plain } from "../../lib/validation/typed";
 
+const asTyped = (text: string) => text;
 const element = (id: string) => document.getElementById(id) as HTMLInputElement | null;
 
-/** One text field: its value, the most characters it takes, and what is wrong with it. */
-export function useField(limit: number, clean?: (text: string) => string) {
+/** One text field: its value, the most characters it takes, and what is wrong with it. `clean` must be the same function on every render. */
+export function useField(max: number, clean = asTyped) {
   const id = useId();
   const [value, setValue] = useState("");
   const [problem, setProblem] = useState("");
   const change = (text: string) => {
-    setValue((clean ? clean(text) : text).slice(0, limit));
+    setValue(limit(clean(text), max));
     setProblem("");
   };
 
   // Keeps what was typed or filled in before the page was ready.
   useLayoutEffect(() => {
     const typed = element(id)?.value;
-    if (typed) queueMicrotask(() => setValue(typed.slice(0, limit)));
-  }, [id, limit]);
+    if (typed) queueMicrotask(() => setValue(limit(clean(typed), max)));
+  }, [id, max, clean]);
 
   return {
     id, value, change, setProblem,
@@ -38,7 +40,7 @@ export function passes(...checks: [Pick<Field, "id" | "setProblem">, string | fa
 
 export function emailProblem(field: Field) {
   if (!field.value.trim()) return "Enter your email address.";
-  return element(field.id)?.validity.typeMismatch && "Enter a full email address, like name@example.com.";
+  return !isEmail(field.value) && "Enter a full email address, like name@example.com.";
 }
 
 export function passwordProblem(field: Field, fresh = false) {
@@ -50,4 +52,4 @@ export function codeProblem(field: Field) {
   return !/^[0-9]{6}$/.test(field.value) && "Enter the six digits of the code.";
 }
 
-export const digits = (text: string) => text.replace(/\D/g, "");
+export const digits = (text: string) => plain(text).replace(/\D/g, "");

@@ -14,7 +14,10 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { PageSection } from "@/components/layout/page";
+import { explain } from "@/features/portal/freshness";
 import { call } from "@/lib/api";
+import { useLive } from "@/lib/live";
+import { limit, wholeNumber } from "@/lib/validation/typed";
 import { Share, useProblems, Voucher, type Brand } from "./shared";
 export type Member = {
   brand: Brand | null;
@@ -37,46 +40,31 @@ type Action = "feedback" | "refer" | "preferences";
 type Reply = { from: Action; text: string; bad?: boolean };
 export type ClubState = ReturnType<typeof useClub>;
 
-export function useClub(c?: string) {
-  const [profile, set] = useState<Member>();
-  const [failed, failLoad] = useState("");
+/** Offers, dates and invitations change rarely, so once a minute is enough. Null keeps it switched off. */
+export function useClub(c: string | null, first?: Member) {
+  const live = useLive<Member>(c, (id) => call("cafe_club", { c: id, action: "read", payload: {} }), { every: 60000, initial: first });
   const [busy, lock] = useState<Action | "">("");
   const [reply, answer] = useState<Reply>();
-  useEffect(() => {
-    if (!c) return;
-    let active = true;
-    void call<Member>("cafe_club", { c, action: "read", payload: {} })
-      .then((x) => {
-        if (active) set(x);
-      })
-      .catch((e) => {
-        if (active) failLoad(e.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [c]);
   async function save(action: Action, payload: object, text: string) {
+    if (busy) return;
     lock(action);
     answer(undefined);
     try {
-      set(await call<Member>("cafe_club", { c, action, payload }));
+      const saved = await live.act(() => call<Member>("cafe_club", { c, action, payload }));
+      live.put(() => saved);
       answer({ from: action, text });
-    } catch (e) {
-      answer({
-        from: action,
-        text: e instanceof Error ? e.message : "Not saved. Try again.",
-        bad: true,
-      });
+    } catch (failure) {
+      // Each of these replaces what was sent before, so sending it again is safe.
+      answer({ from: action, bad: true, text: explain(failure, "The connection dropped, so this may not be saved. Send it again.") });
     } finally {
       lock("");
     }
   }
-  return { c, profile, failed, busy, reply, answer, save };
+  return { c, live, profile: live.data, busy, reply, answer, save };
 }
 function Outcome({ club, from }: { club: ClubState; from: Action }) {
   const r = club.reply;
-  if (r?.from !== from) return null;
+  if (r?.from !== from || !r.text) return null;
   return <Banner status={r.bad ? "error" : "success"} role={r.bad ? "alert" : "status"} title={r.text} />;
 }
 export function Vouchers({ club }: { club: ClubState }) {
@@ -129,8 +117,7 @@ export function Feedback({ club, focus }: { club: ClubState; focus: boolean }) {
                   label="Private feedback"
                   description="Shared with the restaurant owner. Sending again today replaces what you sent."
                   value={note}
-                  htmlMaxLength={500}
-                  onChange={(value) => write(value.slice(0, 500))}
+                  onChange={(value) => write(limit(value, 500))}
                 />
                 <HStack>
                   <Button type="submit" variant="primary" label="Send feedback" isLoading={club.busy === "feedback"} isDisabled={!!club.busy} />
@@ -176,7 +163,8 @@ export function Referral({ club, invite }: { club: ClubState; invite?: string })
         )}
         {invite && !p.joined && p.invite && invite !== p.invite && <Text as="p" color="secondary">A friend’s link works only before your first purchase here.</Text>}
         {p.joined && <Text weight="semibold">Referral accepted</Text>}
-        <Outcome club={club} from="refer" />
+        {/* Once it is accepted, an earlier lost reply no longer matters. */}
+        {!(p.joined && club.reply?.bad) && <Outcome club={club} from="refer" />}
         {p.invite ? (
           <>
             <Share
@@ -212,10 +200,11 @@ const occasion = (value: string | null): Occasion => {
 };
 /** The stored form of a date, null when both parts are empty, or undefined when it is not a real date. */
 function stored({ month, day }: Occasion) {
-  if (!month && !day) return null;
-  if (!month || !Number(day) || Number(day) > new Date(2000, Number(month), 0).getDate())
+  if (!month && !day.trim()) return null;
+  const date = wholeNumber(day);
+  if (!month || !date || date > new Date(2000, Number(month), 0).getDate())
     return undefined;
-  return month + "-" + day.padStart(2, "0");
+  return month + "-" + String(date).padStart(2, "0");
 }
 export function Preferences({ club, cafe }: { club: ClubState; cafe: string }) {
   if (!club.profile) return null;
@@ -275,7 +264,7 @@ function PreferencesForm({ club, cafe, saved }: { club: ClubState; cafe: string;
                   value={value.day}
                   status={status(key)}
                   statusVariant="detached"
-                  onChange={(day) => set({ ...value, day: day.replace(/\D/g, "").slice(0, 2) })}
+                  onChange={(day) => set({ ...value, day: limit(day, 10) })}
                 />
               </HStack>
             ))}

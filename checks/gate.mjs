@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { checkGuideNames } from "./guide-names.mjs";
 import { checkHandoff } from "./handoff.mjs";
 import { checkSecrets } from "./secrets.mjs";
 import { checkSupabaseBoundary } from "./supabase-boundary.mjs";
@@ -38,9 +39,12 @@ function evals(locked) {
   run(process.execPath, ["--import", "tsx", "../checks/evals/runner.mts", ...(locked ? ["--regression-lock"] : [])], web);
 }
 
+const unit = ["App and harness unit tests", () => unitTests()];
+const lockedEvals = ["Locked acceptance evals", () => evals(true)];
 const fast = [
   ["Secret hygiene", checkSecrets],
   ["Supabase runtime boundary", checkSupabaseBoundary],
+  ["Names in the guides", checkGuideNames],
   ["Handoff validation", checkHandoff],
   ["ESLint and security rules", () => npm(["lint", "--", "--max-warnings=0"])],
 ];
@@ -48,10 +52,18 @@ const full = [
   ...fast,
   ["TypeScript", () => npm(["typecheck"], buildEnv)],
   ["Production build", () => npm(["build"], buildEnv)],
-  ["App and harness unit tests", () => unitTests()],
+  unit,
   ["Private clean install, restart, database and restore", () => npm(["test:install","--","--database"])],
-  ["Locked acceptance evals", () => evals(true)],
+  lockedEvals,
 ];
+
+/** A pass says only what was run, so each run also names what it left out. */
+function leftOut(stages) {
+  const missed = full.filter((stage) => !stages.includes(stage)).map(([name]) => "\n- " + name);
+  return "Not run:" + missed.join("") + (missed.length ? "\n  Run node checks/gate.mjs for the full gate." : "")
+    + "\n- Browser tests, which are never part of this gate. Start the local demo and both sites as README.md describes under"
+    + '\n  "Run the checks", then run npm --prefix web run test:e2e.';
+}
 
 const [mode, ...args] = process.argv.slice(2);
 if (mode === "--help" && !args.length) {
@@ -60,10 +72,9 @@ if (mode === "--help" && !args.length) {
   let stages;
   if (mode === undefined) stages = full;
   if (mode === "--fast" && !args.length) stages = fast;
-  if (mode === "--unit") stages = [["Unit tests", () => unitTests(args)]];
-  if (mode === "--eval" && (!args.length || (args.length === 1 && args[0] === "--regression-lock"))) {
-    stages = [["Acceptance evals", () => evals(args.length === 1)]];
-  }
+  if (mode === "--unit") stages = args.length ? [["Chosen unit tests", () => unitTests(args)]] : [unit];
+  if (mode === "--eval" && !args.length) stages = [["Acceptance evals, not compared with the locked results", () => evals(false)]];
+  if (mode === "--eval" && args.length === 1 && args[0] === "--regression-lock") stages = [lockedEvals];
 
   if (!stages) {
     console.error("Unknown gate arguments. See --help.");
@@ -78,7 +89,7 @@ if (mode === "--help" && !args.length) {
         check();
         passed += 1;
       }
-      console.log("\nQuality gate passed (" + passed + "/" + stages.length + " stages).");
+      console.log("\nQuality gate passed (" + passed + "/" + stages.length + " stages).\n" + leftOut(stages));
     } catch (error) {
       console.error("\nQuality gate failed at " + stage + " (" + passed + "/" + stages.length + " stages passed).\n" + error.message);
       process.exitCode = 1;

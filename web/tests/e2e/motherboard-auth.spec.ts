@@ -9,7 +9,7 @@ test("team login presents its heading, actions, footer links and OTP toggle", as
   await page.goto("/auth/login?next=%2Fonboarding%3Fkind%3Dstaff");
   await expect(page.getByRole("tablist")).toHaveCount(0);
 
-  const heading = page.locator("header");
+  const heading = page.getByRole("main");
   await expect(heading.getByRole("heading", { level: 1, name: "Sign in", exact: true })).toBeVisible();
   await expect(heading).toContainText("For restaurant owners and staff.");
   await expect(page.getByRole("link", { name: "Maître home" }).locator("svg")).toHaveAttribute("aria-hidden", "true");
@@ -84,9 +84,9 @@ test("team login OTP verifies an existing account and keeps its destination", as
 
 test("signup form validates name and Indian mobile digits and moves invitation type to step two", async ({ page }) => {
   await page.goto("/auth/sign-up");
-  const intro = page.locator("header");
+  const intro = page.getByRole("main");
   await expect(intro.getByRole("heading", { level: 1, name: "Create your account", exact: true })).toBeVisible();
-  await expect(intro.locator("p")).toHaveText("Maître is by invitation. Use the email address your invitation was sent to and keep the code ready for the next step.");
+  await expect(intro.locator("p").first()).toHaveText("Maître is by invitation. Use the email address your invitation was sent to and keep the code ready for the next step.");
   await expect(page.getByRole("list", { name: "Creating your account" }).locator("[aria-current=step]")).toHaveText("Your details");
   await expect(page.getByRole("tablist")).toHaveCount(0);
   await expect(page.getByRole("radiogroup", { name: "Invitation type" })).toHaveCount(0);

@@ -31,7 +31,11 @@ import { MediaTheme } from "@astryxdesign/core/theme";
 import { Rows } from "@/components/layout/rows";
 import { Dome } from "@/components/layout/brand";
 import { PageHeader, PageSection } from "@/components/layout/page";
-import { call } from "@/lib/api";
+import { dateTime, money } from "@/components/loyalty/format";
+import { step, useStepFocus } from "@/components/layout/step-focus";
+import { call, meaningOf } from "@/lib/api";
+import { useRequestId } from "@/lib/live";
+import { cleanCode, limit, wholeNumber } from "@/lib/validation/typed";
 import { cardLook, LoyaltyCard, Share, Ticket, useProblems, Voucher, type Brand } from "./shared";
 import s from "@/features/portal/portal.module.css";
 const tabs = [
@@ -108,13 +112,6 @@ type Save = (
 ) => Promise<boolean>;
 /** What every form here needs: how to save, whether a save is running, and the last failure to show by its button. */
 type Saver = { save: Save; busy: boolean; problem: ReactNode };
-const rupees = (p: number) => "₹" + (p / 100).toFixed(2);
-const day = (s: string) =>
-  new Date(s).toLocaleString("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Kolkata",
-  }) + " IST";
 /** The places a review link may point to. The database refuses any other. */
 const reviewLink = /^https:\/\/(g\.page|maps\.app\.goo\.gl|maps\.google\.com|search\.google\.com|www\.google\.com)\/[^\s\\]+$/;
 const options = (from: Record<string, string>) =>
@@ -212,7 +209,7 @@ function Identity({ name, b, save, busy, problem }: { name: string; b: Brand } &
               isRequired
               value={draft.title}
               status={status("title")}
-              onChange={(title) => set({ ...draft, title: title.slice(0, 60) })}
+              onChange={(title) => set({ ...draft, title: limit(title, 60) })}
             />
             <Field
               label="Brand colour"
@@ -258,7 +255,7 @@ function Identity({ name, b, save, busy, problem }: { name: string; b: Brand } &
               placeholder="https://g.page/r/…/review"
               value={draft.review}
               status={status("review")}
-              onChange={(review) => set({ ...draft, review: review.trim().slice(0, 500) })}
+              onChange={(review) => set({ ...draft, review: limit(review.trim(), 500) })}
             />
           </FormLayout>
           {problem}
@@ -302,7 +299,7 @@ function Composer({
   const [starts, setStarts] = useState<Starts>();
   const [badStart, setBadStart] = useState(false);
   const { keep, passes, status } = useProblems<"title" | "body" | "channel" | "template" | "rate" | "starts">();
-  const rate = Number(paise);
+  const rate = wholeNumber(paise || "0");
   const n =
     d.segments[audience]?.[channel === "portal" ? "total" : channel] || 0;
   const header =
@@ -311,7 +308,7 @@ function Composer({
       : channel === "whatsapp"
         ? d.brand.wa_header
         : "";
-  const [id] = useState(() => crypto.randomUUID());
+  const request = useRequestId();
   const form = useId();
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -321,27 +318,23 @@ function Composer({
       ...(!body.trim() && { body: "Write the message." }),
       ...(sent && !header && { channel: "Save the " + channels[channel] + " header in Senders first." }),
       ...(sent && !/^[a-zA-Z0-9_]+$/.test(template) && { template: "Use letters, digits and underscores only." }),
-      ...(sent && rate > 100000 && { rate: "Enter 100000 paise or less." }),
+      ...(sent && (rate === null || rate > 100000) && { rate: "Enter a whole number of paise, from 0 to 1,00,000." }),
       ...(badStart && { starts: "Enter a full date and time, or clear the field." }),
     })) return;
-    await save(
-      "create",
-      {
-        id,
-        title,
-        body,
-        gift,
-        template: sent ? template : "",
-        rate: sent ? rate : 0,
-        channel,
-        audience,
-        recurring: auto,
-        starts: starts
-          ? new Date(starts.slice(0, 16) + ":00+05:30").toISOString()
-          : null,
-      },
-      auto ? "Automation enabled." : "Campaign scheduled.",
-    );
+    const details = {
+      title,
+      body,
+      gift,
+      template: sent ? template : "",
+      rate: sent ? rate : 0,
+      channel,
+      audience,
+      recurring: auto,
+      starts: starts
+        ? new Date(starts.slice(0, 16) + ":00+05:30").toISOString()
+        : null,
+    };
+    await save("create", { id: request.of(details), ...details }, auto ? "Automation enabled." : "Campaign scheduled.");
   }
   const voucher = (
     <Voucher
@@ -368,7 +361,7 @@ function Composer({
                     description="Customers see this as the heading in their account."
                     value={title}
                     status={status("title")}
-                    onChange={(value) => setTitle(value.slice(0, 60))}
+                    onChange={(value) => setTitle(limit(value, 60))}
                   />
                   <TextArea
                     ref={keep("body")}
@@ -376,9 +369,8 @@ function Composer({
                     isRequired
                     value={body}
                     maxLength={360}
-                    htmlMaxLength={360}
                     status={status("body")}
-                    onChange={(value) => setBody(value.slice(0, 360))}
+                    onChange={(value) => setBody(limit(value, 360))}
                   />
                   <TextInput
                     label="One-use reward"
@@ -386,7 +378,7 @@ function Composer({
                     description="Each customer gets a code in their account. Mark it used in Vouchers and referrals."
                     placeholder="Free dessert"
                     value={gift}
-                    onChange={(value) => setGift(value.slice(0, 80))}
+                    onChange={(value) => setGift(limit(value, 80))}
                   />
                   <Selector
                     label={auto ? "Send when" : "Send to"}
@@ -423,7 +415,7 @@ function Composer({
                         hasSpellCheck={false}
                         value={template}
                         status={status("template")}
-                        onChange={(value) => setTemplate(value.slice(0, 100))}
+                        onChange={(value) => setTemplate(limit(value, 100))}
                       />
                       <TextInput
                         ref={keep("rate")}
@@ -431,7 +423,7 @@ function Composer({
                         inputMode="numeric"
                         value={paise}
                         status={status("rate")}
-                        onChange={(value) => price(value.replace(/\D/g, "").slice(0, 6))}
+                        onChange={(value) => price(limit(value, 20))}
                       />
                     </>
                   )}
@@ -471,7 +463,7 @@ function Composer({
                   </MediaTheme>
                   <MetadataList>
                     <MetadataListItem label={auto ? "Match now" : "Can get it now"}>{n}</MetadataListItem>
-                    <MetadataListItem label="Estimated per run">{rupees(rate * n * (channel === "portal" ? 0 : 1))}</MetadataListItem>
+                    <MetadataListItem label="Estimated per run">{rate === null ? "Enter whole paise" : money(rate * n * (channel === "portal" ? 0 : 1))}</MetadataListItem>
                   </MetadataList>
                   <Text as="p" color="secondary">
                     The list is checked again when it is sent. SMS and WhatsApp go
@@ -519,7 +511,7 @@ function Campaigns({ list, save, busy }: { list: Campaign[] } & Omit<Saver, "pro
         <Text color="secondary">{channels[q.channel]}</Text>
       </VStack>
     ) },
-    { key: "starts", header: "Starts", renderCell: (q) => day(q.starts) },
+    { key: "starts", header: "Starts (IST)", renderCell: (q) => dateTime(q.starts) },
     { key: "counts", header: "Messages", renderCell: (q) => (
       <VStack gap={0.5}>
         {Object.entries(q.counts).map(([k, v]) => <Text key={k}>{v} {counted[k] ?? k}</Text>)}
@@ -529,8 +521,8 @@ function Campaigns({ list, save, busy }: { list: Campaign[] } & Omit<Saver, "pro
     { key: "used", header: "Used", align: "end", renderCell: (q) => <Text hasTabularNumbers>{q.used}</Text> },
     { key: "cost", header: "Cost", renderCell: (q) => q.channel === "portal" ? "No message charge" : (
       <VStack gap={0.5}>
-        <Text>{rupees(q.estimated)} estimated</Text>
-        <Text color="secondary">{q.cost === null ? "Awaiting provider charges" : rupees(q.cost) + " reported"}</Text>
+        <Text>{money(q.estimated)} estimated</Text>
+        <Text color="secondary">{q.cost === null ? "Awaiting provider charges" : money(q.cost) + " reported"}</Text>
       </VStack>
     ) },
     { key: "active", header: "Status", renderCell: (q) => {
@@ -556,7 +548,7 @@ function Campaigns({ list, save, busy }: { list: Campaign[] } & Omit<Saver, "pro
   ];
   return (
     <>
-      <Rows data={list} columns={columns} idKey="id" verticalAlign="top" label="Campaigns" narrow={1199} />
+      <Rows data={list} columns={columns} idKey="id" verticalAlign="top" label="Campaigns" />
       <Text as="p" color="secondary">
         Preview messages are not sent. Accepted means the provider received the
         request. Delivery and final costs depend on provider reports.
@@ -581,7 +573,7 @@ function CommentCard({ name, stars, written, note }: Dashboard["ratings"][number
         </VStack>
         <VStack>
           <Text weight="semibold">{name}</Text>
-          <Text color="secondary">{day(written)}</Text>
+          <Text color="secondary">{dateTime(written)}</Text>
         </VStack>
       </VStack>
     </Card>
@@ -612,7 +604,7 @@ function Redeem({ save, busy, redeemed }: Omit<Saver, "problem"> & { redeemed: s
           hasSpellCheck={false}
           value={code}
           status={status("code")}
-          onChange={(value) => set(value.trim().slice(0, 12))}
+          onChange={(value) => set(limit(cleanCode(value), 12))}
         />
         <HStack><Button type="submit" variant="primary" label="Mark as used" isLoading={busy} /></HStack>
         {redeemed && (
@@ -650,7 +642,7 @@ function ReferralReward({ d, save, busy }: { d: Dashboard } & Omit<Saver, "probl
           description="Customers can invite friends after a purchase. Each person gets a voucher on the friend’s first paid visit. Clear the reward to stop new referrals."
           placeholder="Free starter"
           value={reward}
-          onChange={(value) => set(value.slice(0, 80))}
+          onChange={(value) => set(limit(value, 80))}
         />
         <HStack><Button type="submit" label="Save referral reward" isLoading={busy} /></HStack>
         {reward.trim() && (
@@ -676,7 +668,7 @@ function Senders({ b, name, save, busy, problem }: { b: Brand; name: string } & 
         void save("channels", { sms_header: sms, wa_header: wa }, "Headers saved for new campaigns.");
       }}
     >
-      <VStack maxWidth={560}>
+      <Grid columns={{ minWidth: 300, max: 2 }} gap={8}>
         <PageSection title="Message senders" description="Use the details your provider approved. Saving a header here does not register it.">
           <Banner status="info" title="SMS and WhatsApp messages stay in preview until a provider is enabled." />
           <FormLayout>
@@ -689,7 +681,7 @@ function Senders({ b, name, save, busy, problem }: { b: Brand; name: string } & 
               hasSpellCheck={false}
               value={sms}
               status={status("sms")}
-              onChange={(value) => setSms(value.slice(0, 6))}
+              onChange={(value) => setSms(limit(value, 6))}
             />
             <TextInput
               label="WhatsApp template header"
@@ -697,13 +689,13 @@ function Senders({ b, name, save, busy, problem }: { b: Brand; name: string } & 
               description="Use a Meta template with a text header and a body variable. Provider passwords and keys stay on the private server."
               placeholder={name}
               value={wa}
-              onChange={(value) => setWa(value.slice(0, 60))}
+              onChange={(value) => setWa(limit(value, 60))}
             />
           </FormLayout>
           {problem}
           <HStack><Button type="submit" variant="primary" label="Save headers" isLoading={busy} /></HStack>
         </PageSection>
-      </VStack>
+      </Grid>
     </form>
   );
 }
@@ -730,6 +722,7 @@ export function Marketing({ cafe, name }: { cafe: string; name: string }) {
   const [redeemed, show] = useState("");
   const toast = useToast();
   const [open, toggle] = useState(false);
+  const area = useStepFocus();
   useEffect(() => {
     let active = true;
     void call<Dashboard>("cafe_marketing", {
@@ -752,18 +745,23 @@ export function Marketing({ cafe, name }: { cafe: string; name: string }) {
     lock(true);
     fail("");
     show("");
-    try {
-      const next = await call<Dashboard>("cafe_marketing", {
-        c: cafe,
-        action,
-        payload,
-      });
+    const send = (action: string, payload: object) => call<Dashboard>("cafe_marketing", { c: cafe, action, payload });
+    function saved(next: Dashboard) {
       set(next);
       if (next.redeemed) show(next.redeemed);
       else toast({ body: msg });
       if (action === "create") toggle(false);
       return true;
+    }
+    try {
+      return saved(await send(action, payload));
     } catch (e) {
+      const meaning = meaningOf(e);
+      if (meaning === "signed_out" || meaning === "two_step") return false;
+      // A campaign carries its own ID, so after a lost reply or a refused repeat the list shows whether it was saved.
+      const now = meaning === "unknown" || action === "create" ? await send("read", {}).catch(() => null) : null;
+      if (now && action === "create" && now.campaigns.some((q) => "id" in payload && q.id === payload.id)) return saved(now);
+      if (now) set(now);
       fail(e instanceof Error ? e.message : "Not saved. Try again.");
       return false;
     } finally {
@@ -792,14 +790,14 @@ export function Marketing({ cafe, name }: { cafe: string; name: string }) {
   const beside = d && (open || tab === "Loyalty card" || tab === "Senders");
   const saver = { save, busy, problem };
   return (
-    <VStack gap={6}>
+    <VStack gap={6} ref={area}>
       <PageHeader title="Marketing">
         <Button label="Refresh" isLoading={busy && !open} onClick={() => void save("read", {}, "Updated.")} />
       </PageHeader>
       <TabList role="tablist" aria-label="Marketing tools" edge="outset" hasDivider value={tab} onChange={(next) => go(next as Tab)}>
         {tabs.map((t) => <TabItem key={t} value={t} label={t} panelId="marketing-panel" />)}
       </TabList>
-      <VStack id="marketing-panel" role="tabpanel" aria-label={tab} gap={8}>
+      <VStack id="marketing-panel" role="tabpanel" aria-label={tab} gap={8} {...step}>
         {!beside && problem}
         {!d && !error && <Spinner label="Loading marketing" />}
         {d && b && (
@@ -823,8 +821,8 @@ export function Marketing({ cafe, name }: { cafe: string; name: string }) {
                           label={<Text weight="semibold" color="inherit"><Text type="code" color="inherit">{v.code}</Text> {v.gift}</Text>}
                           description={
                             <VStack>
-                              <Text color="inherit">Used {day(v.used)}</Text>
-                              <Text color="inherit">Reversed {day(v.reversed)}: {v.reason}</Text>
+                              <Text color="inherit">Used {dateTime(v.used)}</Text>
+                              <Text color="inherit">Reversed {dateTime(v.reversed)}: {v.reason}</Text>
                             </VStack>
                           }
                         />
@@ -844,7 +842,7 @@ export function Marketing({ cafe, name }: { cafe: string; name: string }) {
                   <Figures list={[
                     ["Campaigns", list.length],
                     ["Rewards used", list.reduce((n, q) => n + q.used, 0)],
-                    ["Estimated cost", rupees(list.reduce((n, q) => n + q.estimated, 0))],
+                    ["Estimated cost", money(list.reduce((n, q) => n + q.estimated, 0))],
                   ]} />
                 )}
                 {list.length ? <Campaigns list={list} save={save} busy={busy} /> : <EmptyState icon={<Dome size={56} />} title={empty[tab as keyof typeof empty][0]} description={empty[tab as keyof typeof empty][1]} />}

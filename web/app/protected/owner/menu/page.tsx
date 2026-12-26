@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { Page } from "@/components/layout/page";
 import { loadOwner } from "@/features/owner/access";
 import { FailedPage, LoadingPage } from "@/features/owner/states";
 import { MenuPanel } from "@/features/menu/menu-panel";
@@ -15,6 +16,6 @@ async function MenuSettings() {
   return <MenuPanel cafe={cafe.id} name={cafe.name} items={data as MenuItem[]} />;
 }
 
-export default function Page() {
-  return <Suspense fallback={<LoadingPage title="Menu" label="Loading menu" />}><MenuSettings /></Suspense>;
+export default function MenuPage() {
+  return <Page><Suspense fallback={<LoadingPage title="Menu" label="Loading menu" />}><MenuSettings /></Suspense></Page>;
 }

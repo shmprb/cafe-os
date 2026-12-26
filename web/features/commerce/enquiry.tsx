@@ -1,34 +1,34 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { LANDING_PLANS } from "./logic";
-
-const topics = ["Invitation", "Demo", ...LANDING_PLANS.map((plan) => plan.name), "Support"];
-const blank = { name: "", email: "", cafe_name: "", phone: "", message: "" };
-type Field = keyof typeof blank;
-const limits: Record<Field, number> = { name: 100, email: 254, cafe_name: 100, phone: 20, message: 600 };
-
-function check(values: typeof blank) {
-  const wrong: Partial<Record<Field, string>> = {};
-  if (!values.name.trim()) wrong.name = "Enter your name.";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) wrong.email = "Enter an email address, such as name@example.com.";
-  if (values.message.trim().length < 10) wrong.message = "Write at least 10 characters.";
-  return wrong;
-}
+import { SubmitButton } from "@/components/auth/inputs";
+import { useHydrated } from "@/components/auth/use-hydrated";
+import { limit } from "@/lib/validation/typed";
+import { blank, checkEnquiry, failureAdvice, limits, topics, type Field } from "./enquiry-rules";
 
 export function Enquiry() {
   const [topic, choose] = useState("Invitation");
   const [values, setValues] = useState(blank);
   const [wrong, setWrong] = useState<Partial<Record<Field, string>>>({});
-  const [state, update] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<{ status: "success" | "error"; title: string }>();
   const inputs = useRef<Partial<Record<Field, HTMLElement | null>>>({});
+  const ready = useHydrated();
+
+  // Keeps what was typed or filled in before the page was ready.
+  useLayoutEffect(() => {
+    const early = Object.entries(inputs.current).flatMap(([name, box]) => {
+      const typed = box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement ? box.value : "";
+      return typed ? [[name, limit(typed, limits[name as Field])]] : [];
+    });
+    if (early.length) queueMicrotask(() => setValues((was) => ({ ...was, ...Object.fromEntries(early) })));
+  }, []);
 
   useEffect(() => {
     // Any link carrying data-topic pre-selects the subject on its way down to the form.
@@ -36,7 +36,7 @@ export function Enquiry() {
       const next = (event.target as Element).closest<HTMLElement>("[data-topic]")?.dataset.topic;
       if (!next || !topics.includes(next)) return;
       choose(next);
-      update((was) => (was === "sending" ? was : "idle"));
+      setNotice(undefined);
     }
     document.addEventListener("click", pick);
     return () => document.removeEventListener("click", pick);
@@ -46,9 +46,9 @@ export function Enquiry() {
     return {
       value: values[name],
       onChange: (value: string) => {
-        setValues((was) => ({ ...was, [name]: value.slice(0, limits[name]) }));
+        setValues((was) => ({ ...was, [name]: limit(value, limits[name]) }));
         setWrong((was) => ({ ...was, [name]: undefined }));
-        if (state !== "sending") update("idle");
+        setNotice(undefined);
       },
       status: wrong[name] ? { type: "error" as const, message: wrong[name] } : undefined,
     };
@@ -56,31 +56,22 @@ export function Enquiry() {
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (state === "sending") return;
-    const problems = check(values);
-    setWrong(problems);
-    const first = (Object.keys(blank) as Field[]).find((name) => problems[name]);
-    if (first) return inputs.current[first]?.focus();
-    update("sending");
-    try {
-      const response = await fetch("/api/enquiry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...values,
-          name: values.name.trim(),
-          email: values.email.trim(),
-          topic: topic === "Support" ? "support" : topic === "Demo" ? "demo" : "invitation",
-          message: `${topic} — ${values.message.trim()}`,
-        }),
-      });
-      if (!response.ok) throw new Error("Enquiry was not saved");
-      setValues(blank);
-      choose("Invitation");
-      update("sent");
-    } catch {
-      update("failed");
-    }
+    if (sending) return;
+    const { enquiry, wrong = {} } = checkEnquiry(topic, values);
+    setWrong(wrong);
+    if (!enquiry) return inputs.current[(Object.keys(blank) as Field[]).find((name) => wrong[name])!]?.focus();
+    setSending(true);
+    setNotice(undefined);
+    const reply = await fetch("/api/enquiry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(enquiry),
+    }).catch(() => undefined);
+    setSending(false);
+    if (!reply?.ok) return setNotice({ status: "error", title: failureAdvice(reply?.status) });
+    setValues(blank);
+    choose("Invitation");
+    setNotice({ status: "success", title: "Message saved." });
   }
 
   return (
@@ -92,11 +83,10 @@ export function Enquiry() {
           <TextInput label="Email address" type="email" autoComplete="email" ref={(node: HTMLElement | null) => { inputs.current.email = node; }} {...field("email")} />
           <TextInput label="Restaurant name" isOptional autoComplete="organization" ref={(node: HTMLElement | null) => { inputs.current.cafe_name = node; }} {...field("cafe_name")} />
           <TextInput label="Phone" type="tel" isOptional autoComplete="tel" ref={(node: HTMLElement | null) => { inputs.current.phone = node; }} {...field("phone")} />
-          <TextArea label="Message" rows={4} ref={(node: HTMLElement | null) => { inputs.current.message = node; }} {...field("message")} />
-          <HStack><Button type="submit" label={state === "sending" ? "Saving…" : "Send message"} variant="primary" size="lg" isLoading={state === "sending"} /></HStack>
+          <TextArea label="Message" rows={4} maxLength={limits.message} ref={(node: HTMLElement | null) => { inputs.current.message = node; }} {...field("message")} />
+          <HStack><SubmitButton label={sending ? "Saving…" : "Send message"} ready={ready} busy={sending} /></HStack>
           <div role="status">
-            {state === "sent" && <Banner status="success" title="Message saved." />}
-            {state === "failed" && <Banner status="error" title="Your message was not saved. Check your connection, then send it again." />}
+            {notice && <Banner {...notice} />}
           </div>
         </FormLayout>
       </form>

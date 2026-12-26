@@ -15,9 +15,12 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useToast } from "@astryxdesign/core/Toast";
 import { Rows } from "@/components/layout/rows";
 import { PageHeader, PageSection } from "@/components/layout/page";
+import { step, useStepFocus } from "@/components/layout/step-focus";
 import { isEmail, useForm } from "@/features/owner/manage";
 import { call } from "@/lib/api";
-import { formatPaise, newRequestId, checkGstinFormat } from "./logic";
+import { newId } from "@/lib/live";
+import { contactPhone, limit } from "@/lib/validation/typed";
+import { formatPaise, checkGstinFormat } from "./logic";
 
 type Profile = {
   legal_name: string;
@@ -120,9 +123,12 @@ const columns: TableColumn<Business["purchases"][number]>[] = [
 export function Subscription({ initial }: { initial: OwnerData }) {
   const { data: b, run, busy, error } = useRecords(initial, "cafe_owner_subscription");
   const c = b.id,
-    profile = b.profile,
     sub = b.subscription;
   const retry = useRef<{ plan: string; c: string; id: string } | null>(null);
+  const area = useStepFocus();
+  // A first purchase needs the details, so they come first. The order holds while the page is open: nothing moves under the person saving them.
+  const [opened, setOpened] = useState({ id: b.id, detailsFirst: !b.profile });
+  if (opened.id !== b.id) setOpened({ id: b.id, detailsFirst: !b.profile });
   function act(
     action: string,
     message: string,
@@ -133,7 +139,7 @@ export function Subscription({ initial }: { initial: OwnerData }) {
 
   async function purchase(plan: string) {
     if (!retry.current || retry.current.c !== c || retry.current.plan !== plan)
-      retry.current = { c, plan, id: newRequestId() };
+      retry.current = { c, plan, id: newId() };
     if (
       await act(
         "subscription_purchase",
@@ -145,7 +151,7 @@ export function Subscription({ initial }: { initial: OwnerData }) {
   }
 
   const current = sub && (
-    <PageSection key="current" title="Current simulated plan">
+    <div key="current" {...step}><PageSection title="Current simulated plan">
       <VStack gap={3} hAlign="start">
         <HStack gap={2} vAlign="center" wrap="wrap">
           <Text type="large" weight="semibold">{b.plans.find((p) => p.code === sub.plan_code)?.name ?? sub.plan_code}</Text>
@@ -157,13 +163,13 @@ export function Subscription({ initial }: { initial: OwnerData }) {
         {sub.status === "active" && <Button label="Cancel plan" isDisabled={busy} onClick={() => void act("subscription_cancel", "Simulated plan cancelled.")} />}
         {sub.status === "cancelled" && <Button label="Reactivate plan" variant="primary" isDisabled={busy || !b.simulation_enabled} onClick={() => void act("subscription_reactivate", "Simulated plan reactivated.")} />}
       </VStack>
-    </PageSection>
+    </PageSection></div>
   );
   const plans = sub?.status !== "active" && <Plans key="plans" business={b} busy={busy} purchase={purchase} />;
-  const details = <Details key={"details" + (profile?.updated_at ?? "")} business={b} busy={busy} act={act} />;
+  const details = <Details key="details" business={b} busy={busy} act={act} />;
 
   return (
-    <VStack gap={8}>
+    <VStack gap={8} ref={area}>
       <PageHeader title="Subscription" description="Changes here do not interrupt service at your outlets.">
         <Selector
           label="Organisation" width={260} isDisabled={busy} value={c}
@@ -179,7 +185,7 @@ export function Subscription({ initial }: { initial: OwnerData }) {
           : "The founder can enable it so you can rehearse a purchase. No real payment is ever taken here and nothing renews on its own."}
       />
       <VStack key={c} gap={8}>
-        {profile ? [current, plans, details] : [current, details, plans]}
+        {opened.detailsFirst ? [current, details, plans] : [current, plans, details]}
         <PageSection title="Purchase history">
           {b.purchases.length ? <Rows data={b.purchases} columns={columns} idKey="id" label="Simulated purchases" /> : <EmptyState title="No purchases yet" description="Each simulated purchase is listed here with its date and amount." />}
         </PageSection>
@@ -201,7 +207,7 @@ function Plans({ business: b, busy, purchase }: { business: OwnerData; busy: boo
   return (
     <PageSection title={b.subscription ? "Choose another plan" : "Choose a plan"}>
       <form noValidate onSubmit={submit}>
-        <VStack gap={4} maxWidth={640}>
+        <VStack gap={4}>
           <RadioList label="Monthly plans" isLabelHidden width="100%" value={plan} onChange={setPlan} isDisabled={busy}>
             {b.plans.map((p) => <RadioListItem key={p.code} value={p.code} label={p.name} endContent={<Text hasTabularNumbers>{formatPaise(p.monthly_paise)} a month</Text>} />)}
           </RadioList>
@@ -229,9 +235,15 @@ function Details({ business: b, busy, act }: { business: OwnerData; busy: boolea
   }, {
     legal_name: (value) => value.trim() ? undefined : "Enter the legal business name.",
     contact_email: (value) => isEmail(value) ? undefined : "Enter the full email address.",
-    contact_phone: (value) => !value.trim() || /^[+]?[0-9][0-9 -]{6,18}[0-9]$/.test(value.trim()) ? undefined : "Enter a valid phone number or leave it blank.",
+    contact_phone: (value) => !value.trim() || contactPhone(value) ? undefined : "Enter a valid phone number or leave it blank.",
     gstin: (value) => { const gst = checkGstinFormat(value); return gst.ok ? undefined : gst.error; },
   });
+  // After a save the fields show what was stored, in the same form, so the keyboard keeps its place.
+  const [stored, setStored] = useState(profile?.updated_at);
+  if (profile && profile.updated_at !== stored) {
+    setStored(profile.updated_at);
+    for (const name of ["legal_name", "contact_email", "contact_phone", "gstin", "address"] as const) set(name, profile[name] ?? "");
+  }
 
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -258,13 +270,13 @@ function Details({ business: b, busy, act }: { business: OwnerData; busy: boolea
         description={b.review.notes ?? "No note was left. Check each field, then save to send them for review again."}
       />}
       <form noValidate onSubmit={save}>
-        <VStack gap={4} maxWidth={640}>
+        <VStack gap={4}>
           <FormLayout defaultOptionality="required">
-            <TextInput label="Legal business name" isRequired width="100%" autoComplete="organization" value={values.legal_name} status={status("legal_name")} onChange={(value) => set("legal_name", value.slice(0, 120))} />
-            <TextInput label="Contact email" type="email" isRequired width="100%" value={values.contact_email} status={status("contact_email")} onChange={(value) => set("contact_email", value.slice(0, 254))} />
-            <TextInput label="Contact phone" type="tel" isOptional width="100%" value={values.contact_phone} onChange={(value) => set("contact_phone", value.slice(0, 20))} />
-            <TextInput label="GSTIN" isOptional width="100%" autoComplete="off" autoCapitalize="characters" hasSpellCheck={false} description="Only the format is checked, not the GST records." value={values.gstin} status={status("gstin")} onChange={(value) => set("gstin", value.toUpperCase().slice(0, 32))} />
-            <TextArea label="Address" isOptional width="100%" rows={2} value={values.address} onChange={(value) => set("address", value.slice(0, 400))} />
+            <TextInput label="Legal business name" isRequired width="100%" autoComplete="organization" value={values.legal_name} status={status("legal_name")} onChange={(value) => set("legal_name", limit(value, 120))} />
+            <TextInput label="Contact email" type="email" isRequired width="100%" value={values.contact_email} status={status("contact_email")} onChange={(value) => set("contact_email", limit(value, 254))} />
+            <TextInput label="Contact phone" type="tel" isOptional width="100%" value={values.contact_phone} status={status("contact_phone")} onChange={(value) => set("contact_phone", limit(value, 40))} />
+            <TextInput label="GSTIN" isOptional width="100%" autoComplete="off" autoCapitalize="characters" hasSpellCheck={false} description="Only the format is checked, not the GST records." value={values.gstin} status={status("gstin")} onChange={(value) => set("gstin", limit(value.toUpperCase(), 32))} />
+            <TextArea label="Address" isOptional width="100%" rows={2} value={values.address} onChange={(value) => set("address", limit(value, 400))} />
           </FormLayout>
           <HStack><Button label="Save business details" variant={profile ? "secondary" : "primary"} type="submit" isDisabled={busy} /></HStack>
         </VStack>

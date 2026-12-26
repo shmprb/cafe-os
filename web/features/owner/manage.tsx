@@ -10,9 +10,24 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack, Layout, LayoutContent, LayoutFooter, VStack } from "@astryxdesign/core/Layout";
 import { useToast } from "@astryxdesign/core/Toast";
 import { useHydrated } from "@/components/auth/use-hydrated";
+import { meaningOf } from "@/lib/api";
 import moments from "./moments.module.css";
 
-/** Runs one change at a time and keeps it busy until the refreshed records are on screen. */
+const MAY_BE_SAVED = "No reply came back, so this may already be saved. Check the list before you try again.";
+
+/** Waits for the server to answer again. A refresh without a connection reloads the whole page and loses what was typed. */
+async function reachable() {
+  for (const pause of [0, 2000, 5000, 15000]) {
+    await new Promise((done) => setTimeout(done, pause));
+    if (await fetch("/favicon.ico", { method: "HEAD", cache: "no-store" }).then(() => true, () => false)) return true;
+  }
+  return false;
+}
+
+/**
+ * Runs one change at a time and keeps it busy until the refreshed records are on screen. When the reply is
+ * lost, nothing closes and the records are read again, so a change that did get through can be seen.
+ */
 export function useSave() {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -44,7 +59,11 @@ export function useSave() {
       });
       return true;
     } catch (failure) {
-      failed(failure instanceof Error ? failure.message : "The change was not saved. Try again.");
+      const meaning = meaningOf(failure);
+      if (meaning === "unknown") {
+        failed(MAY_BE_SAVED);
+        void reachable().then((yes) => { if (yes) start(() => router.refresh()); });
+      } else if (failure instanceof Error && meaning !== "signed_out" && meaning !== "two_step") failed(failure.message);
       return false;
     } finally {
       setSaving(false);
@@ -115,7 +134,7 @@ export function useForm<T extends Record<string, unknown>>(initial: T, checks: C
   };
 }
 
-export const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+export { isEmail } from "@/lib/validation/typed";
 
 /** Problem with a rupee amount between two limits given in rupees, or nothing. */
 export function rupeeProblem(value: number | null, name: string, min: number, max: number) {

@@ -22,6 +22,7 @@ import { PageHeader, PageSection } from "@/components/layout/page";
 import { EditDialog, useEditor, useForm, useSave } from "@/features/owner/manage";
 import s from "@/features/owner/objects.module.css";
 import { call, type DiningTable, type Outlet } from "@/lib/api";
+import { limit } from "@/lib/validation/typed";
 import { TableQr } from "./table-qr";
 import "./print.css";
 
@@ -33,7 +34,7 @@ function TableCard({ cafe, place, table, url }: { cafe: string; place: string; t
         <VStack gap={0.5}><Text weight="semibold">{cafe}</Text><Text color="secondary">{place}</Text></VStack>
         <Text as="p" type={table.label.length <= 12 ? "display-1" : "display-3"}>{table.label}</Text>
         <TableQr url={url} label={table.label} />
-        <VStack gap={0.5}><Text type="large" weight="semibold">Scan to order</Text><Text color="secondary">Pay at the counter</Text></VStack>
+        <VStack gap={0.5}><Text type="large" weight="semibold">Scan to order</Text><Text color="secondary">Pay at the counter. New here? Ask our staff to add you first.</Text></VStack>
       </VStack>
     </Card>
   );
@@ -88,11 +89,13 @@ export function TablePanel({ cafe, name, outlets, tables, origin }: { cafe: stri
                 <TableQr url={url(table)} isNew={created === table.id && isSettled(table.id)} />
                 <Text as="p" display="block" justify="center" weight="semibold">Scan to order</Text>
               </div>
-              <HStack gap={2} vAlign="center" wrap="wrap"><Text type="large" weight="semibold">{table.label}</Text>{!table.active && <Badge label="Paused" />}</HStack>
+              <div className={s.head}>
+                <HStack gap={2} vAlign="center" wrap="wrap"><Text type="large" weight="semibold">{table.label}</Text>{!table.active && <Badge label="Paused" />}</HStack>
+                <div className={s.edit}><IconButton label={`Rename ${table.label}`} variant="ghost" icon={<Icon icon={Pencil} />} isDisabled={locked} onClick={() => open(table)} /></div>
+              </div>
               <div className={s.controls}>
                 <Button label="QR card" aria-label={`QR card for ${table.label}`} size="sm" isDisabled={locked} onClick={() => card.open(table)} />
                 <Switch label={`${table.label} takes orders`} isLabelHidden value={busy === table.id ? !table.active : table.active} isLoading={busy === table.id} isDisabled={locked && busy !== table.id} onChange={() => toggle(table)} />
-                <IconButton label={`Rename ${table.label}`} variant="ghost" icon={<Icon icon={Pencil} />} isDisabled={locked} onClick={() => open(table)} />
               </div>
             </li>)}
           </ul>
@@ -167,7 +170,7 @@ function TableForm({ table, outlets, isOpen, busy, error, onClose, save }: { tab
   return (
     <EditDialog title={table ? "Rename " + table.label : "Add a table"} save={table ? "Save name" : "Save table"} isOpen={isOpen} saving={busy === "save"} busy={Boolean(busy)} error={error} onSubmit={submit} onClose={onClose}>
       {!table && <Selector label="Outlet" isRequired width="100%" value={values.outlet} options={outlets.map((outlet) => ({ value: outlet.id, label: outlet.name }))} onChange={(value) => value && set("outlet", value)} />}
-      <TextInput label="Table name" isRequired value={values.label} placeholder="Table 12 or Window seat" autoComplete="off" status={status("label")} onChange={(value) => set("label", value.slice(0, 30))} />
+      <TextInput label="Table name" isRequired value={values.label} placeholder="Table 12 or Window seat" autoComplete="off" status={status("label")} onChange={(value) => set("label", limit(value, 30))} />
     </EditDialog>
   );
 }

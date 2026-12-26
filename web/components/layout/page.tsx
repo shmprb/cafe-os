@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
+import s from "./page.module.css";
+
+/** The one place a screen's width is decided: "work" for tables, boards and shelves, "record" for forms, settings and reading. */
+export function Page({ width = "work", children }: { width?: "work" | "record"; children: ReactNode }) {
+  return <div className={s.page} data-width={width}>{children}</div>;
+}
 
 /** Every screen opens the same way: its name, one optional line, and the page's own controls. */
 export function PageHeader({ title, description, children }: { title: string; description?: ReactNode; children?: ReactNode }) {

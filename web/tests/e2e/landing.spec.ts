@@ -8,6 +8,9 @@ test.use({ viewport: { width: 1440, height: 900 } });
 const demoOf = (page: Page) => page.getByRole("region", { name: "Interactive checkout demo" });
 const formOf = (page: Page) => page.getByRole("form", { name: "Contact the founder" });
 
+// A click anywhere in the sample brings the keyboard to it.
+const select = (page: Page) => demoOf(page).getByRole("heading", { name: "At the counter" }).click();
+
 async function open(page: Page) {
   await page.goto("/");
   // Key presses sent before React attaches its listeners would be lost.
@@ -37,6 +40,7 @@ async function fillEnquiry(page: Page, message: string) {
 
 test("keys 1, 2 and 3 run the sale in order and 1 starts it again", async ({ page }) => {
   await open(page);
+  await select(page);
   const status = demoOf(page).locator('p[role="status"]');
   await page.keyboard.press("2");
   await page.keyboard.press("3");
@@ -58,26 +62,47 @@ test("keys 1, 2 and 3 run the sale in order and 1 starts it again", async ({ pag
   await expectBalances(page, "1,200", "0", "0");
 });
 
-test("the number keys stay out of the way of typing, shortcuts and scrolling", async ({ page }) => {
+test("the number keys work only while the keyboard is in the sample", async ({ page }) => {
   await open(page);
-  await page.keyboard.press("Control+1");
+  const demo = demoOf(page);
+  await page.keyboard.press("1");
   await expectReady(page);
-
-  await page.locator("footer").scrollIntoViewIfNeeded();
-  await expect(demoOf(page)).not.toBeInViewport();
+  await page.getByRole("link", { name: "Create your account" }).focus();
   await page.keyboard.press("1");
   await expectReady(page);
 
-  // Tall enough to show the demo and the form together, so only the typing rule applies.
-  await page.setViewportSize({ width: 1440, height: 9000 });
-  await expect(demoOf(page)).toBeInViewport();
+  await select(page);
+  for (const shortcut of ["Control+1", "Alt+1", "Meta+1"]) await page.keyboard.press(shortcut);
+  await expectReady(page);
+
   const message = formOf(page).getByLabel("Message");
   await message.pressSequentially("123");
   await expect(message).toHaveValue("123");
   await message.blur();
-  await expectReady(page);
   await page.keyboard.press("1");
-  await expect(demoOf(page).locator('p[role="status"]')).toContainText("Waiting for customer approval");
+  await expectReady(page);
+
+  // Reached with the keyboard, and focus goes with every step.
+  await demo.getByRole("button", { name: "Request Premium coffee" }).focus();
+  for (const [key, next] of [["1", "Approve as customer"], ["2", "Save POS receipt"], ["3", "Start again"]]) {
+    await page.keyboard.press(key);
+    await expect(demo.getByRole("button", { name: next })).toBeFocused();
+  }
+});
+
+test("the dome keeps to its pictures when less motion or less data is asked for", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await select(page);
+  for (const key of ["1", "2", "3"]) await page.keyboard.press(key);
+  const dome = demoOf(page).locator("[data-live]");
+  await expect(dome.locator("img").last()).toHaveCSS("opacity", "1");
+  await expect(dome.locator("canvas")).toHaveCount(0);
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true, effectiveType: "4g" } }));
+  await open(page);
+  await expect(dome.locator("canvas")).toHaveCount(0);
 });
 
 test("declining a reward leaves the points unchanged", async ({ page }) => {
@@ -174,7 +199,7 @@ test("a plan link chooses its topic and an enquiry recovers from a failed save",
 test("text and controls fit phone, tablet and desktop widths", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
-  for (const width of [360, 768, 1440]) {
+  for (const width of [320, 360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `page at ${width}`).toBe(true);
     // The page clips sideways overflow, so also look for content cut off at either edge.
@@ -184,6 +209,9 @@ test("text and controls fit phone, tablet and desktop widths", async ({ page }) 
         return !element.closest('[aria-hidden="true"]') && box.width > 0 && (box.left < -1 || box.right > innerWidth + 1);
       }).map((element) => `${element.tagName}: ${element.textContent?.slice(0, 40)}`));
     expect(cut, `cut off at ${width}`).toEqual([]);
+    const short = await page.locator("#demo span, #outlets span").evaluateAll((all) =>
+      all.filter((element) => element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).textOverflow === "ellipsis").map((element) => element.textContent));
+    expect(short, `shortened at ${width}`).toEqual([]);
   }
 });
 
@@ -195,6 +223,7 @@ test("reduced motion jumps to each result and leaves nothing moving", async ({ p
     new MutationObserver(() => values.push(element.textContent!)).observe(element, { childList: true, characterData: true, subtree: true });
     return values;
   });
+  await select(page);
   for (const key of ["1", "2", "3"]) await page.keyboard.press(key);
   await expectBalances(page, "200", "0", "30");
   expect(await seen.jsonValue()).toEqual(["200"]);
@@ -213,6 +242,9 @@ test("the page has no serious accessibility problems before or after use", async
     expect(serious, state).toEqual([]);
   }
   await scan("first view");
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(page.getByRole("main").locator("footer")).toHaveCount(0);
+  await select(page);
   for (const key of ["1", "2", "3"]) await page.keyboard.press(key);
   await expectBalances(page, "200", "0", "30");
   await page.getByRole("button", { name: "Do I need to replace my POS?" }).click();

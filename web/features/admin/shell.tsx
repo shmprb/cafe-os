@@ -19,13 +19,15 @@ const local = process.env.NEXT_PUBLIC_SUPABASE_URL?.startsWith("http://127.0.0.1
 /**
  * The same frame shows while access is checked, so the page does not jump.
  * `fill` keeps the frame to the height of the window, for a page whose parts scroll on their own.
+ * It leaves the width to each screen's `Page`.
  */
-export function FounderShell({ email, fill = false, children }: { email?: string; fill?: boolean; children: React.ReactNode }) {
+export function FounderShell({ email, phone, fill = false, children }: { email?: string; phone?: boolean; fill?: boolean; children: React.ReactNode }) {
   return (
     <LinkProvider component={PrivateLink}>
       <div className={frame.frame}>
       <AppShell
         height={fill ? "fill" : "auto"}
+        mobileNav={{ defaultIsMobile: phone }}
         sideNav={
           <MediaTheme mode="dark"><SideNav
             aria-label="Founder console"

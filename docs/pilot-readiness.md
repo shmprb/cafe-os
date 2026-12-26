@@ -1,10 +1,10 @@
-# Café OS pilot rehearsal
+# Maître pilot rehearsal
 
 Use fictional records and separate browser profiles for the owner, staff member and customer. A successful rehearsal establishes what worked in this build. A real-customer pilot requires a separate decision.
 
 ## Check the local environment
 
-Follow the [project setup](../README.md). Run `npm.cmd run local:check` from `web` after each start or restart. The private setup uses explicit computer-only addresses for the database, email inbox and app service. The admin dashboard stays off. Windows checks every published Docker address and the corresponding host listeners. The app itself must also start on 127.0.0.1.
+Follow the [project setup](../README.md). Run `npm.cmd run local:check` from `web` after each start or restart. It checks that every service is private to this computer and that the database matches this copy of the project. If it names a missing update, `npm.cmd run local:start` adds it. If it says an update was changed after the database took it, put that file back and make the change in a new file. The private setup uses explicit computer-only addresses for the database, email inbox and app service. The admin dashboard stays off. Windows checks every published Docker address and the corresponding host listeners. The app itself must also start on 127.0.0.1.
 
 If an address is missing or exposed to the network, pause setup. A failed first start stops only the new project and keeps its data. For an already running project, use `npm.cmd run local:stop`, check for port conflicts and restart. Do not seed a project until the check succeeds. The old Supabase CLI startup command can expose ports even on a private bridge.
 
@@ -32,6 +32,22 @@ Use a new fictional receipt for each independent sale. Keep one unchanged receip
 | Revoke staff access while their checkout is open. Reload the portal as another customer. | The next staff operation is denied. The other customer cannot see or approve the original customer's activity. |
 
 Repeat the main journey with a phone-sized screen and keyboard alone. Verify visible focus, labelled fields, readable errors, status announcements and confidence about whether the last bill saved. Run the repository's automated checks separately. Use controlled test fixtures for midnight, concurrency and expiry. Keep the system clock intact.
+
+## Set up the hosted site
+
+This section is for whoever sets up the site at a hosting company. A setting is a named value entered on the company's settings page. The build is the step that prepares the pages before the site starts.
+
+| What to set up | Why it matters |
+| --- | --- |
+| Enter the site's own address as `CAFE_ORIGIN`, such as `https://app.your-name.com`. Enter it for the build and for the start, exactly the same both times. | The build writes this address into the pages, and printed table QR cards carry it. If the two differ, the site refuses to start and says which address it was built for. Correct the setting and build again. |
+| Enter the address of the one site people should find in a search as `CAFE_LISTED`, written the same way, for the build. | Search engines may list that address only. A test copy keeps its own `CAFE_ORIGIN`, so it stays out of search results. If `CAFE_LISTED` is empty, no copy is listed. |
+| The company's front server receives each visitor first and passes them on to the site. It must also pass on the address the visitor used, in `Host` or `X-Forwarded-Host`. | The site sends visits at any other address to its own. If the front server passes an internal name instead, visitors are sent round in a loop and no page opens. |
+| The front server must not keep and reuse any response that sets a cookie. A cookie is the small note a browser keeps to stay signed in. | A reused response could sign one person in as another. |
+| In the sign-in service, Supabase, sign sessions with an asymmetric key. This is a pair of keys: a private one that signs and a public one that only checks. | Each page can then check for itself who the visitor is. Without it, every page first has to ask the sign-in service, which is slower and stops pages opening when that service is down. |
+
+**Not ready yet:** the enquiry form cannot limit how often one visitor sends it. The limits for each email address and for the whole pilot do work. The visitor limit needs the visitor's network address from the hosting company, passed in a way the visitor cannot fake. Agree how the company provides it, connect it and test it before opening the form to the public.
+
+To check the setup, open the site at its own address and at the hosting company's address. Both should end at the site's own address. Sign in as two different people in two browsers and reload both. Each should still see only their own account.
 
 ## Before any live pilot
 

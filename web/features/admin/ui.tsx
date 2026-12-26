@@ -64,7 +64,8 @@ export function ActivityList({ activity, empty }: { activity: Activity[]; empty:
       {activity.map((item) => (
         <ListItem
           key={item.id}
-          label={activityLabel(item.action)}
+          align="first-line"
+          label={<Text>{activityLabel(item.action)}</Text>}
           description={item.organisation_id && item.business_name ? <Link href={`/admin/businesses/${item.organisation_id}`}>{item.business_name}</Link> : undefined}
           endContent={<Text as="span" type="supporting" color="secondary"><time dateTime={item.occurred_at}>{timeLabel(item.occurred_at)}</time></Text>}
         />

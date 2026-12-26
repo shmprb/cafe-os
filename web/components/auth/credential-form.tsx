@@ -11,6 +11,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { createClient } from "@/lib/supabase/client";
+import { cleanCode } from "@/lib/validation/typed";
 import { CodeField, EmailField, PasswordField, SubmitButton } from "./inputs";
 import { MobileField, normalizeMobile, type DialCode } from "./mobile";
 import { useHydrated } from "./use-hydrated";
@@ -33,9 +34,9 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
   const [dial, setDial] = useState<DialCode>("+91");
   const fullName = useField(120);
   const email = useField(254);
-  const mobile = useField(24);
+  const mobile = useField(40);
   const password = useField(72);
-  const inviteCode = useField(200);
+  const inviteCode = useField(200, cleanCode);
   const code = useField(6, digits);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -78,6 +79,7 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
     if (!hydrated || pending) return;
     const address = email.value.trim().toLowerCase();
     const phone = normalizeMobile(dial, mobile.value);
+    const invitation = inviteCode.value.trim().toLowerCase();
 
     if (phase === "initial") {
       const usesPassword = signingUp || (mode === "login" && !otpLogin);
@@ -92,13 +94,15 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
         setPhase("invite");
         return;
       }
-    } else if (phase === "code" && !passes([code, codeProblem(code)])) return;
+    } else if (phase === "invite") {
+      if (!passes([inviteCode, !/^[0-9a-f]{64}$/.test(invitation) && "Paste the 64-character invitation code."])) return;
+    } else if (!passes([code, codeProblem(code)])) return;
 
-    const auth = createClient().auth;
     const joinPath = "/onboarding?kind=" + kind;
     setPending(true);
     setError("");
     try {
+      const { auth } = await createClient();
       if (phase === "code") {
         const { error } = await auth.verifyOtp({
           email: address, token: code.value, type: mode === "recovery" ? "recovery" : "email",
@@ -126,16 +130,18 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
           return;
         }
       } else if (mode === "signup") {
-        const invitation = inviteCode.value.trim().toLowerCase();
         if (!phone.ok) throw new Error(phone.error);
-        if (!passes([inviteCode, !/^[0-9a-f]{64}$/.test(invitation) && "Paste the 64-character invitation code."])) return;
         const { data, error } = await auth.signUp({
           email: address,
           password: password.value,
           options: { data: { full_name: fullName.value.trim(), mobile: phone.mobile } },
         });
         if (error) throw error;
-        sessionStorage.setItem("cafe-os:invite", JSON.stringify({ code: invitation, email: address, kind }));
+        try {
+          sessionStorage.setItem("cafe-os:invite", JSON.stringify({ code: invitation, email: address, kind }));
+        } catch {
+          // This browser keeps nothing between pages: the next one asks for the code again.
+        }
         if (data.session) {
           window.location.replace(joinPath);
           return;

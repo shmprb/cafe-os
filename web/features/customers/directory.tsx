@@ -18,18 +18,22 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useToast } from "@astryxdesign/core/Toast";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { PageHeader, PageSection } from "@/components/layout/page";
+import { useNarrow } from "@/components/layout/width";
 import { dateTime, message, phoneNumber } from "@/components/loyalty/format";
 import { Pager } from "@/components/loyalty/sales";
 import { Notice } from "@/components/loyalty/ui";
+import { step, useStepFocus } from "@/components/layout/step-focus";
 import { cardLook, LoyaltyCard, type Look } from "@/features/marketing/shared";
 import { isEmail, useEditor, useForm } from "@/features/owner/manage";
 import { call, type Customer, type Reward } from "@/lib/api";
+import { limit } from "@/lib/validation/typed";
 
 type PrivacyCase = { id: string; name: string; customer: string; kind: string; at: string };
 const privacyLabels: Record<string, string> = { access: "Copy of their data", correction: "Correct their data", erasure: "Erase their data", withdraw: "Left the loyalty programme" };
 const number = new Intl.NumberFormat("en-IN");
+/** What the six columns below need to show every value on one line. */
+const tableWidth = 910;
 const points = (value: number) => <Text hasTabularNumbers>{number.format(value)}</Text>;
 
 function Failed({ children, retry }: { children: string; retry: () => void }) {
@@ -38,7 +42,9 @@ function Failed({ children, retry }: { children: string; retry: () => void }) {
 
 export function CustomerDirectory({ cafe, brand, name, rewards }: { cafe: string; brand?: Look; name: string; rewards: Reward[] }) {
   const showToast = useToast();
-  const narrow = useMediaQuery("(max-width: 767px)");
+  const [box, narrow] = useNarrow(tableWidth);
+  const results = useStepFocus();
+  const privacy = useStepFocus();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState({ page: 0, term: "", attempt: 0 });
   const [clients, setClients] = useState<Customer[] | null>(null);
@@ -88,13 +94,14 @@ export function CustomerDirectory({ cafe, brand, name, rewards }: { cafe: string
       <PageHeader title="Customers">
         {cases && cases.length > 0 && <Link href="#privacy" isStandalone hasUnderline>{cases.length} privacy {cases.length === 1 ? "request" : "requests"} waiting</Link>}
       </PageHeader>
-      <VStack gap={4}>
+      <VStack gap={4} ref={results}>
         <form method="post" role="search" onSubmit={(event) => { event.preventDefault(); runSearch(0, phoneNumber(search) ?? search.trim()); }}>
-          <HStack gap={2} vAlign="end">
-            <StackItem size="fill"><TextInput label="Name or mobile number" type="search" width="100%" description="For a mobile number, enter all 10 digits." value={search} onChange={(value) => setSearch(value.slice(0, 100))} /></StackItem>
+          <HStack gap={2} vAlign="end" maxWidth={480}>
+            <StackItem size="fill"><TextInput label="Name or mobile number" type="search" width="100%" description="For a mobile number, enter all 10 digits." value={search} onChange={(value) => setSearch(limit(value, 100))} /></StackItem>
             <Button label="Search" type="submit" />
           </HStack>
         </form>
+        <div ref={box} {...step}>
         {directoryError && <Failed retry={() => runSearch(query.page, query.term)}>{directoryError}</Failed>}
         {!directoryError && !clients && <Spinner label="Loading customers" />}
         {clients && (clients.length ? narrow ? (
@@ -110,9 +117,10 @@ export function CustomerDirectory({ cafe, brand, name, rewards }: { cafe: string
           : query.term ? <EmptyState headingLevel={2} title="No customer matches this search" description="Check the spelling, or search the full mobile number." actions={<Button label="Show all customers" onClick={() => { setSearch(""); runSearch(0, ""); }} />} />
           : query.page ? <EmptyState headingLevel={2} title="No more customers" />
           : <EmptyState headingLevel={2} title="No customers yet" description="Staff add them at checkout with a name and mobile number." />)}
+        </div>
         {clients && <Pager page={query.page} next={clients.length === 25} onChange={(next) => runSearch(next, query.term)} />}
       </VStack>
-      <div id="privacy"><PageSection title="Privacy requests">
+      <VStack ref={privacy}><div id="privacy" {...step}><PageSection title="Privacy requests">
         {casesError && <Failed retry={() => { setCasesError(""); setCasesVersion((current) => current + 1); }}>{casesError}</Failed>}
         {!cases && !casesError && <Spinner label="Loading privacy requests" />}
         {cases && (cases.length ? (
@@ -125,7 +133,7 @@ export function CustomerDirectory({ cafe, brand, name, rewards }: { cafe: string
             />)}
           </List>
         ) : <EmptyState title="No open requests" description="When a customer asks to see, correct or erase their data, or to leave the loyalty programme, the request appears here." />)}
-      </PageSection></div>
+      </PageSection></div></VStack>
       {selected.record && <DirectoryDetail key={"customer" + selected.key} cafe={cafe} brand={brand} name={name} rewards={rewards} customer={selected.record} isOpen={selected.isOpen} close={selected.close} />}
       {active.record && <CaseDetail key={"case" + active.key} cafe={cafe} active={active.record} isOpen={active.isOpen} close={active.close} complete={() => {
         active.close();
@@ -161,6 +169,7 @@ function DirectoryDetail({ cafe, brand, name, rewards, customer, isOpen, close }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const account = useStepFocus();
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(customer.available));
@@ -195,9 +204,9 @@ function DirectoryDetail({ cafe, brand, name, rewards, customer, isOpen, close }
         <MetadataListItem label="Held">{number.format(customer.reserved)}</MetadataListItem>
       </MetadataList>
       <Link href={`/protected/transactions?customer=${customer.id}`} isStandalone hasUnderline>See their receipts</Link>
-      <VStack as="section" gap={4}>
+      <VStack as="section" gap={4} ref={account}>
         <Heading level={3}>{customer.linked ? "Lost access to their account" : "Give them an online account"}</Heading>
-        {code ? <VStack gap={3} role="status">
+        {code ? <VStack gap={3} role="status" {...step}>
           <Text as="p">Give this one-time code to {customer.name} only. It expires after 15 minutes.</Text>
           <CodeBlock aria-label="One-time code" code={code} hasLanguageLabel={false} isWrapped width="100%" />
           <Text as="p">They open <Text weight="semibold">/my/link</Text> on this site, verify their email and enter the code.</Text>
@@ -207,8 +216,8 @@ function DirectoryDetail({ cafe, brand, name, rewards, customer, isOpen, close }
           <form method="post" noValidate onSubmit={issue}>
             <VStack gap={4}>
               <FormLayout defaultOptionality="required">
-                <TextInput label="Customer email" type="email" isRequired width="100%" autoComplete="off" value={values.email} status={status("email")} isDisabled={busy} onChange={(value) => set("email", value.slice(0, 254))} />
-                <TextInput label="What did you check?" isRequired width="100%" autoComplete="off" description="Describe the receipt briefly. Leave out passwords and personal data." value={values.evidence} status={status("evidence")} isDisabled={busy} onChange={(value) => set("evidence", value.slice(0, 240))} />
+                <TextInput label="Customer email" type="email" isRequired width="100%" autoComplete="off" value={values.email} status={status("email")} isDisabled={busy} onChange={(value) => set("email", limit(value, 254))} />
+                <TextInput label="What did you check?" isRequired width="100%" autoComplete="off" description="Describe the receipt briefly. Leave out passwords and personal data." value={values.evidence} status={status("evidence")} isDisabled={busy} onChange={(value) => set("evidence", limit(value, 240))} />
                 {customer.linked && <CheckboxInput label="I checked this customer in person" isRequired description="Creating the code disconnects their old account at once and cancels its open approvals." value={values.confirmed} status={status("confirmed")} isDisabled={busy} onChange={(value) => set("confirmed", value)} />}
               </FormLayout>
               <HStack><Button label={customer.linked ? "Create recovery code" : "Create one-time code"} variant="primary" type="submit" isLoading={busy} /></HStack>
@@ -253,7 +262,7 @@ function CaseDetail({ cafe, active, isOpen, close, complete }: { cafe: string; a
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = `cafe-os-privacy-${active.id}.json`;
+      link.download = `privacy-request-${active.id}.json`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
@@ -281,8 +290,8 @@ function CaseDetail({ cafe, active, isOpen, close, complete }: { cafe: string; a
         <form method="post" noValidate onSubmit={resolve}>
           <VStack gap={4}>
             <FormLayout defaultOptionality="required">
-              {corrects && <TextInput label="Corrected customer name" isRequired width="100%" autoComplete="off" value={values.name} status={status("name")} isDisabled={Boolean(busy)} onChange={(value) => set("name", value.slice(0, 100))} />}
-              <TextArea label="What was done" isRequired width="100%" value={values.reason} status={status("reason")} isDisabled={Boolean(busy)} onChange={(value) => set("reason", value.slice(0, 240))} />
+              {corrects && <TextInput label="Corrected customer name" isRequired width="100%" autoComplete="off" value={values.name} status={status("name")} isDisabled={Boolean(busy)} onChange={(value) => set("name", limit(value, 100))} />}
+              <TextArea label="What was done" isRequired width="100%" value={values.reason} status={status("reason")} isDisabled={Boolean(busy)} onChange={(value) => set("reason", limit(value, 240))} />
               {erases && <CheckboxInput label={active.kind === "withdraw" ? "Remove this customer’s name. Their contact details and online account are already gone." : "Remove this customer’s name, contact details and online account."} isRequired value={values.confirmed} status={status("confirmed")} isDisabled={Boolean(busy)} onChange={(value) => set("confirmed", value)} />}
             </FormLayout>
             <HStack><Button label="Close request" variant={erases ? "destructive" : "primary"} type="submit" isLoading={busy === "resolve"} isDisabled={busy === "export"} /></HStack>

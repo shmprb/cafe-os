@@ -1,4 +1,5 @@
-import { z } from "zod";
+import { z } from "./zod";
+import { limit } from "./typed";
 
 const id = z.uuid();
 const state = z.enum(["all", "active", "inactive"]);
@@ -47,7 +48,7 @@ export function directoryFilters(query: Record<string, string | string[] | undef
   if (parsed.success) return parsed.data;
   // A malformed/stale cursor must not become an unbounded directory request.
   return directory.parse({
-    p_search: typeof query.q === "string" ? query.q.trim().slice(0, 100) : "",
+    p_search: typeof query.q === "string" ? limit(query.q.trim(), 100) : "",
     p_state: state.safeParse(query.state).data ?? "all",
     p_review: review.safeParse(query.review).data ?? "all",
   });

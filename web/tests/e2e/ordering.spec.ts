@@ -101,7 +101,7 @@ test("customer table QR order reaches staff queue, earns points on payment", asy
 
   const orders = await fixtureRows("select status, payment_status, total_paise from public.orders where order_number=$1", [orderNumber]);
   expect(orders).toEqual([{ status: "served", payment_status: "paid", total_paise: "30000" }]);
-  const sales = await fixtureRows("select earned_points, redeemed_points from public.loyalty_sales where receipt=$1", ["WEB-" + orderNumber]);
+  const sales = await fixtureRows("select earned_points, redeemed_points from public.loyalty_sales where receipt=$1", [orderNumber]);
   expect(sales).toEqual([{ earned_points: 30, redeemed_points: 0 }]);
   const balance = await fixtureRows("select (cafe_private.balance($1,$2)->>'pending')::int as pending", [person.cafe, person.id]);
   expect(balance).toEqual([{ pending: 30 }]);
@@ -183,4 +183,58 @@ test("owner adds a menu item and a table QR code", async ({ page }) => {
   await card.getByRole("button", { name: "Close" }).click();
   await row.getByRole("switch", { name: "Patio 1 takes orders" }).click();
   await expect(row.getByText("Paused", { exact: true })).toBeVisible();
+});
+
+test("a lost reply never makes a second order, for a guest or for staff", async ({ page, browser, baseURL }) => {
+  const person = await buyer(true);
+  const [table] = await fixtureRows("select token from public.dining_tables where organisation_id=$1 and active limit 1", [person.cafe]);
+  const saved = () => fixtureRows("select o.id from public.orders o where o.organisation_id=$1 and o.customer_id=$2", [person.cafe, person.id]);
+
+  /** The server gets the request and saves it. The browser never hears back, the given number of times. */
+  async function loseReplies(target: Page, operation: string, times: number) {
+    const sent: string[] = [];
+    await target.route("**/api/cafe", async (route) => {
+      const body = route.request().postDataJSON() as { op: string; params: Record<string, unknown> };
+      if (body.op !== operation) return route.continue();
+      sent.push(JSON.stringify(body.params));
+      if (sent.length > times) return route.continue();
+      await route.fetch();
+      return route.abort("connectionreset");
+    });
+    return sent;
+  }
+
+  const guest = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
+  const portal = await guest.newPage();
+  await portal.goto(`/my/order?t=${table.token}`);
+  await customerSignIn(portal, person.account + "@cornercup.example.com");
+  const guestSent = await loseReplies(portal, "cafe_order_place", 4);
+  await portal.getByRole("button", { name: "Add Americano" }).click();
+  await portal.getByRole("button", { name: /Place order/ }).click();
+  // Three tries by itself, then the choice goes back to the guest, who can only send the same order again.
+  await expect(portal.getByText(/That will not create a second order/)).toBeVisible({ timeout: 20000 });
+  expect(guestSent).toHaveLength(3);
+  await expect(portal.getByRole("button", { name: "Add Americano" })).toBeDisabled();
+  await portal.getByRole("button", { name: /Place order/ }).click();
+  await expect(portal.getByText(/Order ORD-\d+ sent/)).toBeVisible({ timeout: 20000 });
+  expect(new Set(guestSent).size).toBe(1);
+  expect(await saved()).toHaveLength(1);
+  await guest.close();
+
+  await staffLogin(page, person.staffEmail);
+  const staffSent = await loseReplies(page, "cafe_staff_order_create", 2);
+  await page.getByRole("button", { name: "New order" }).click();
+  await page.getByLabel("Customer mobile number").fill(person.phone);
+  await page.getByRole("button", { name: "Find customer" }).click();
+  await expect(page.getByText(person.name).first()).toBeVisible();
+  await page.getByRole("button", { name: "Add Americano" }).click();
+  await page.getByRole("button", { name: "Send order" }).click();
+  const news = page.getByRole("region", { name: "Notifications" }).getByText(/Order ORD-\d+ sent/);
+  await expect(news).toBeVisible({ timeout: 20000 });
+  // The new ticket has the keyboard, so the next key press works on it.
+  const ticket = page.locator("[data-order]").filter({ hasText: (await news.innerText()).match(/ORD-\d+/)![0] });
+  await expect(ticket.getByRole("button", { name: "Start preparing" })).toBeFocused({ timeout: 5000 });
+  expect(staffSent).toHaveLength(3);
+  expect(new Set(staffSent).size).toBe(1);
+  expect(await saved()).toHaveLength(2);
 });

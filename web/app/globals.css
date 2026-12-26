@@ -4,3 +4,4 @@
 @import "@astryxdesign/theme-neutral/theme.css";
 
 :where(html) { color-scheme: light; }
+.noscript { margin: 0; padding: var(--spacing-4); color: #fff; background: #0c0c0e; text-align: center; }

@@ -146,8 +146,7 @@ select throws_ok(format('select public.cafe_link_customer(%L)',code),'P0001',
   'This invitation is unavailable for your email.','wrong verified email cannot claim the link') from link_test;
 select pg_temp.sign_as(buyer,buyer_session,'aal1') from fixture;
 select is(public.cafe_link_customer(code),org,'the original verified customer may link again') from link_test,fixture;
-select throws_ok(format('select public.cafe_link_customer(%L)',code),'P0001',
-  'This invitation is unavailable for your email.','link codes are single use') from link_test;
+select is(public.cafe_link_customer(code),org,'the same person sending the code again gets the same answer') from link_test,fixture;
 select is(public.cafe_portal(org)->'customer'->>'available','0',
   'recovery keeps the same balance') from fixture;
 create temporary table erasure as select public.cafe_privacy(org,'erasure') as case_id from fixture;

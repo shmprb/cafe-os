@@ -1,4 +1,4 @@
-# Café OS loyalty rules
+# Maître loyalty rules
 
 A café has one shared points account per enrolled customer across its branches. Different businesses may register the same number independently. Exact lookup at an assigned outlet shows the first name, masked phone, link state and points. Registration asks the customer to agree to the loyalty notice. Staff should confirm the number and name out loud before recording any bill.
 
@@ -18,7 +18,19 @@ With 1,200 available points, a 1,000-point coffee and ₹300 eligible spend, the
 
 ## Table orders
 
-Table and staff orders are paid at the counter. When staff mark an order paid, Café OS records a loyalty sale for the paid order total using the café's current earning rule. Earned points unlock on the next day in India, like counter checkouts. An unpaid order can be cancelled with a reason and earns nothing. Paid orders cannot be cancelled from the orders queue; use the café's POS correction process and the owner reversal flow instead. Free-item reward redemptions cannot be combined with a table order in this release.
+Table and staff orders are paid at the counter. When staff mark an order paid, a loyalty sale is recorded for the paid order total using the restaurant's current earning rule. Earned points unlock on the next day in India, like counter checkouts. An unpaid order can be cancelled with a reason and earns nothing. Paid orders cannot be cancelled from the orders queue; use the café's POS correction process and the owner reversal flow instead. Free-item reward redemptions cannot be combined with a table order in this release.
+
+An order is open until it is cancelled, or both served and paid. The orders screen lists every open order of any age and the 30 most recently finished ones. A customer can have 10 open orders at one restaurant from table codes. After that they are asked to speak to staff. Orders placed by staff are not limited. An outlet with open orders cannot be closed.
+
+Each order is sent with its own id. If the reply is lost and the same order is sent again, the first order comes back and no second ticket is made. The same id with different contents is refused.
+
+The points shown on an order are the points that still stand for its customer. After a reversal the order says the points were reversed, and after a correction to another customer it says they were moved.
+
+## Receipt numbers
+
+One bill earns once. Two entries are the same receipt when their numbers match after small and capital letters, extra spaces, invisible characters and look-alike dashes, slashes and wide letters are treated as equal. The database works this out for every receipt, whichever screen it came from. The number shown stays as it was entered, in capitals.
+
+A paid order uses its visible order number as its receipt. That number cannot be recorded again at the counter, at any outlet of the restaurant or on any day. While the order is open, staff are sent to mark it paid in Orders. The bill of a cancelled order can be recorded at the counter. If the till prints its own number for a table order, record that bill in one place only: the database cannot tell that the till's number and the order number are the same bill.
 
 ## Resolve
 

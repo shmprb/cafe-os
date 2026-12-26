@@ -18,12 +18,16 @@ export function SignOut({ customer = false, nav = false }: { customer?: boolean;
     if (pending) return;
     setPending(true);
     setError(false);
-    const result = await createClient().auth.signOut({ scope: "local" });
-    if (result.error) {
+    let auth: Awaited<ReturnType<typeof createClient>>["auth"];
+    try {
+      ({ auth } = await createClient());
+    } catch {
       setError(true);
       setPending(false);
       return;
     }
+    // The session leaves this device first and the service is told after that, so nobody has to wait for its answer.
+    await Promise.race([auth.signOut({ scope: "local" }).catch(() => undefined), new Promise((done) => setTimeout(done, 3000))]);
     try {
       for (const key of Object.keys(sessionStorage)) {
         if (key.startsWith("cafe-os:")) sessionStorage.removeItem(key);
@@ -41,7 +45,7 @@ export function SignOut({ customer = false, nav = false }: { customer?: boolean;
       {nav
         ? <SideNavItem label="Sign out" icon={LogOut} onClick={signOut} isDisabled={pending} />
         : <Button label="Sign out" icon={<Icon icon={LogOut} size="sm" color="inherit" />} onClick={signOut} isLoading={pending} />}
-      {error && <Banner status="error" title="Could not sign out. Please try again." />}
+      {error && <Banner status="error" title="You are still signed in. Check the connection and sign out again." />}
     </>
   );
 }

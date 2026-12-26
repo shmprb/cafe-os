@@ -1,3 +1,5 @@
+import { ApiError, meaningOf, type ApiFailure, type Claim, type FailureMeaning } from "../../lib/api";
+
 export type CheckoutRequest = {
   c: string;
   o: string;
@@ -16,7 +18,8 @@ export type CheckoutBill = Omit<CheckoutRequest, "version"> & {
   review?: ReviewReason;
 };
 export type ApprovalRef = { outlet: string; claim: string };
-export type FailureKind = "access" | "quote" | "uncertain" | "rejected";
+/** What a failed call means for a sale: the shared meanings, and the one refusal a sale can go on from. */
+export type FailureKind = FailureMeaning | "quote";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const APPROVAL_PREFIX = "cafe-os:approval:";
@@ -33,39 +36,16 @@ function isUuid(value: unknown): value is string {
   return typeof value === "string" && uuidPattern.test(value);
 }
 
-function statusOf(error: unknown) {
-  if (!error || typeof error !== "object") return undefined;
-  const status = (error as { status?: unknown }).status;
-  return typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599
-    ? status
-    : undefined;
-}
-
-function codeOf(error: unknown) {
-  if (!error || typeof error !== "object") return undefined;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === "string" && /^[A-Za-z0-9_]{1,64}$/.test(code) ? code : undefined;
-}
-
-export function failureReference(error: unknown) {
-  const status = statusOf(error);
-  const code = codeOf(error);
-  const reference: { status?: number; code?: string } = {};
-  if (status !== undefined) reference.status = status;
-  if (code !== undefined) reference.code = code;
-  return reference;
+export function failureReference(error: unknown): ApiFailure {
+  if (!(error instanceof ApiError)) return {};
+  return { ...(error.status === undefined ? {} : { status: error.status }), ...(error.code === undefined ? {} : { code: error.code }) };
 }
 
 export function failureKind(error: unknown): FailureKind {
-  const status = statusOf(error);
-  const code = codeOf(error);
-  const message = error instanceof Error ? error.message : "";
-  if (status === 401 || status === 403 || code === "42501") return "access";
-  if (code === "QUOTE_CHANGED" || /rules have changed/i.test(message)) return "quote";
-  if (status === undefined || status >= 500 || /^Connection interrupted\./i.test(message)) return "uncertain";
-  return "rejected";
+  return error instanceof ApiError && error.code === "QUOTE_CHANGED" ? "quote" : meaningOf(error);
 }
 
+/** A number of points in words: "1 point", "1,200 points". */
 export function previewPoints(amountPaise: number, rate: number) {
   if (!Number.isInteger(amountPaise) || !Number.isInteger(rate) || amountPaise <= 0 || rate <= 0) return 0;
   return Math.floor((amountPaise * rate) / 10000);
@@ -143,6 +123,29 @@ export function clearApprovalReference(storage: StorageLike, user: string, cafe:
   } catch {
     // Storage may be unavailable in a locked-down browser.
   }
+}
+
+/**
+ * The reward asked for earlier on this device that still has no receipt, or how the last one ended.
+ * A request that is settled, never arrived, or belongs to a closed outlet is forgotten.
+ */
+export async function findOpenApproval(
+  storage: StorageLike,
+  user: string,
+  cafe: string,
+  outlets: string[],
+  ask: (ref: ApprovalRef) => Promise<Claim | null>,
+): Promise<{ open: Claim | null; ended: string }> {
+  let ended = "";
+  for (const ref of readApprovalReferences(storage, user, cafe)) {
+    const claim = outlets.includes(ref.outlet) ? await ask(ref) : null;
+    if (claim && !claimScopeMatches(claim, { cafe, outlet: ref.outlet })) continue;
+    const end = claim && terminalClaimMessage(claim.status);
+    if (claim && !end) return { open: claim, ended };
+    clearApprovalReference(storage, user, cafe, ref.outlet);
+    if (end) ended = end.text;
+  }
+  return { open: null, ended };
 }
 
 export function clearApprovalReferences(storage: StorageLike, user: string, cafe: string) {

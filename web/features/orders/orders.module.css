@@ -1,3 +1,14 @@
+/* The board and the order pad ask the page how much room they have, not the window: the sidebar takes a part of it. */
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-4); align-items: start; }
+.tabs { display: none; }
+.pad { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: var(--spacing-8); align-items: start; }
+.summary { position: sticky; top: var(--spacing-6); }
+@container page (max-width: 43.9375rem) {
+  .lanes, .pad { grid-template-columns: minmax(0, 1fr); }
+  .lanes > :not([data-chosen]) { display: none; }
+  .tabs { display: block; }
+  .summary { position: static; }
+}
 /* Kitchen tickets on a silver rail. Controls, type and colour come from Astryx. */
 .rail {
   height: var(--spacing-2); border-radius: var(--radius-full, 99px);

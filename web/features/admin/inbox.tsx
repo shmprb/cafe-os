@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -18,8 +18,10 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useToast } from "@astryxdesign/core/Toast";
 import { useHydrated } from "@/components/auth/use-hydrated";
-import { PageHeader } from "@/components/layout/page";
-import { ApiError, call } from "@/lib/api";
+import { Page, PageHeader } from "@/components/layout/page";
+import { useNarrow } from "@/components/layout/width";
+import { call, meaningOf } from "@/lib/api";
+import { limit as limitText } from "@/lib/validation/typed";
 import { RowKeys } from "./row-keys";
 import { PurchaseTable } from "./tables";
 import type { InboxBusiness, InboxData, InboxEnquiry } from "./types";
@@ -27,7 +29,7 @@ import { ActivityList, Detail, dateLabel, formatCount, shortDate, timeLabel, wor
 
 type View = "enquiries" | "businesses" | "activity";
 type Draft = { status: string; note: string };
-type Notice = { at: string; text: string; signIn?: boolean };
+type Notice = { at: string; text: string };
 type Run = (at: string, op: string, params: Record<string, unknown>, message: string) => Promise<boolean>;
 type Group<T> = [title: string, items: T[]];
 
@@ -35,7 +37,8 @@ const step = 40;
 const topics: Record<string, string> = { invitation: "Wants an invitation", demo: "Wants a demo", support: "Needs help" };
 const enquiryStatuses = [["new", "New"], ["in_review", "In review"], ["resolved", "Resolved"]];
 const reviewStatuses = [["pending", "To review"], ["needs_changes", "Needs corrections"], ["reviewed", "Manually reviewed"]];
-const endedCodes = ["MFA_REQUIRED", "SESSION_ENDED", "42501"];
+/** The list of records, 340px, beside a record that still has room for its form. */
+const bothWidth = 760;
 
 function useInbox(initial: InboxData) {
   const [data, setData] = useState(initial);
@@ -57,17 +60,13 @@ function useInbox(initial: InboxData) {
       setData(await call<InboxData>("cafe_founder_crm"));
       showToast({ body: message, uniqueID: "inbox" });
       return true;
-    } catch (error) {
-      const ended = error instanceof ApiError && endedCodes.includes(error.code ?? "");
-      setNotice({
-        at,
-        signIn: ended,
-        text: saved
-          ? "Saved. Refresh to see the latest details."
-          : ended
-            ? `${op ? "Not saved" : "Not refreshed"}. This sign-in can no longer open the console. Sign in again in a new tab, then ${op ? "save" : "refresh"} here.`
-            : error instanceof Error ? error.message : `${op ? "Not saved" : "Not refreshed"}. Try again.`,
-      });
+    } catch (failure) {
+      const meaning = meaningOf(failure);
+      const not = op ? "Not saved" : "Not refreshed";
+      if (saved) setNotice({ at, text: "Saved. Refresh to see the latest details." });
+      else if (meaning === "no_access") setNotice({ at, text: `${not}. This account can no longer open the console.` });
+      // The frame says when a sign-in has ended. What was typed stays here for afterwards.
+      else if (meaning !== "signed_out" && meaning !== "two_step") setNotice({ at, text: failure instanceof Error ? failure.message : `${not}. Try again.` });
       return false;
     } finally {
       lock.current = false;
@@ -89,7 +88,7 @@ function HereLink({ onClick, ...props }: React.ComponentProps<"a">) {
 
 function Problem({ at, notice }: { at: string; notice: Notice | null }) {
   if (notice?.at !== at) return null;
-  return <Banner status="error" role="alert" title={notice.text} endContent={notice.signIn && <Button size="sm" label="Sign in" href="/sign-in?next=%2Ffounder" target="_blank" />} />;
+  return <Banner status="error" role="alert" title={notice.text} />;
 }
 
 function OutcomeForm({ at, noteLabel, noteHelp, action, options, saved, draft, busy, notice, onDraft, onSave }: {
@@ -105,7 +104,7 @@ function OutcomeForm({ at, noteLabel, noteHelp, action, options, saved, draft, b
         <RadioList label="Status" orientation="horizontal" value={value.status} isDisabled={!ready || busy === at} onChange={(status) => onDraft({ ...value, status })}>
           {options.map(([code, label]) => <RadioListItem key={code} value={code} label={label} />)}
         </RadioList>
-        <TextArea label={noteLabel} description={noteHelp} width="100%" rows={3} value={value.note} isReadOnly={!ready || busy === at} onChange={(note) => onDraft({ ...value, note: note.slice(0, 600) })} />
+        <TextArea label={noteLabel} description={noteHelp} width="100%" rows={3} value={value.note} isReadOnly={!ready || busy === at} onChange={(note) => onDraft({ ...value, note: limitText(note, 600) })} />
         <Problem at={at} notice={notice} />
         <Button type="submit" variant="primary" label={action} isLoading={busy === at} isDisabled={!ready || Boolean(busy) && busy !== at} />
       </VStack>
@@ -126,13 +125,15 @@ function RowGroup<T extends { id: string }>({ group: [title, items], motion, row
 
 function Reader({ title, subtitle, children }: { title: string; subtitle: React.ReactNode; children: React.ReactNode }) {
   return (
-    <VStack as="article" gap={6} maxWidth={720}>
-      <VStack gap={1}>
-        <Heading level={2} tabIndex={-1}>{title}</Heading>
-        <Text as="p" color="secondary">{subtitle}</Text>
+    <Page width="record">
+      <VStack as="article" gap={6}>
+        <VStack gap={1}>
+          <Heading level={2} tabIndex={-1}>{title}</Heading>
+          <Text as="p" color="secondary">{subtitle}</Text>
+        </VStack>
+        {children}
       </VStack>
-      {children}
-    </VStack>
+    </Page>
   );
 }
 
@@ -189,14 +190,15 @@ export function Inbox({ initial }: { initial: InboxData }) {
   const params = useSearchParams();
   const [filter, setFilter] = useState("");
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement | null>(null);
   const records = useRef<HTMLDivElement>(null);
   // A saved record glides to its new group. Rows do not move about while someone types a search.
   const glide = useAnimatedLayout({ containerRef: records });
   const still = useMediaQuery("(prefers-reduced-motion: reduce)");
   const motion = still || filter ? undefined : glide;
   const ready = useHydrated();
-  const narrow = useMediaQuery("(max-width: 1023px)");
+  const [box, narrow] = useNarrow(bothWidth);
+  const frame = useCallback((element: HTMLDivElement | null) => { root.current = element; return box(element); }, [box]);
 
   const matches = (...values: (string | null | undefined)[]) => values.join(" ").toLowerCase().includes(filter.trim().toLowerCase());
   const enquiries = data.enquiries.filter((e) => matches(e.name, e.email, e.cafe_name, e.reference, words(e.status), e.topic));
@@ -237,7 +239,7 @@ export function Inbox({ initial }: { initial: InboxData }) {
   const reviewKey = (b: InboxBusiness) => `review:${b.id}:${b.profile?.updated_at}`;
 
   function row(key: string, href: string, id: string, label: string, description?: React.ReactNode, end?: React.ReactNode) {
-    return <ListItem key={id} itemKey={id} href={href} align="start" isSelected={!narrow && open?.id === id} label={label} description={description} endContent={drafts[key] ? <Badge variant="warning" label="Not saved" /> : end} />;
+    return <ListItem key={id} itemKey={id} href={href} align="start" isSelected={!narrow && open?.id === id} label={<Text>{label}</Text>} description={description} endContent={drafts[key] ? <Badge variant="warning" label="Not saved" /> : end} />;
   }
 
   let reader: React.ReactNode = null;
@@ -280,7 +282,7 @@ export function Inbox({ initial }: { initial: InboxData }) {
 
   return (
     <Layout
-      ref={root}
+      ref={frame}
       header={
         <LayoutHeader padding={0} hasDivider>
           <VStack gap={4} paddingInline={6} paddingBlockStart={6} paddingBlockEnd={reading ? 4 : 2}>
@@ -308,7 +310,7 @@ export function Inbox({ initial }: { initial: InboxData }) {
       content={
         <LayoutContent key={view + (reading ? chosenId : "")} padding={6} tabIndex={view === "activity" ? 0 : undefined}>
           {view === "activity"
-            ? <VStack gap={2} maxWidth={720}><Text as="p" color="secondary">The latest 50 entries. Opening the inbox or a business record is listed in Overview.</Text><ActivityList activity={data.audit.map((a) => ({ id: a.id, action: a.action, occurred_at: a.created_at }))} empty="Nothing recorded yet. Enquiries, reviews and simulated plan changes appear here." /></VStack>
+            ? <Page width="record"><VStack gap={2}><Text as="p" color="secondary">The latest 50 entries. Opening the inbox or a business record is listed in Overview.</Text><ActivityList activity={data.audit.map((a) => ({ id: a.id, action: a.action, occurred_at: a.created_at }))} empty="Nothing recorded yet. Enquiries, reviews and simulated plan changes appear here." /></VStack></Page>
             : narrow && !reading ? list : reader}
         </LayoutContent>
       }

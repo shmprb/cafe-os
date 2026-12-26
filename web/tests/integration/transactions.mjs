@@ -1,4 +1,5 @@
 import {testReceipts} from './receipts.mjs'
+import {testOrders} from './orders.mjs'
 import {Client} from 'pg'
 import assert from 'node:assert/strict'
 import {randomUUID as id} from 'node:crypto'
@@ -28,7 +29,7 @@ export async function testTransactions(db,config,captureSnapshot){
  const c=await rpc(owner,'open_workspace',[code,'Test café','A','unique',10])
  const w=await rpc(owner,'workspace'),o=w.outlets[0].id
  assert.equal(w.cafe.id,c)
- await assert.rejects(rpc(owner,'open_workspace',[code,'Repeat','A','unique',10]),/unavailable/)
+ assert.equal(await rpc(owner,'open_workspace',[code,'Test café','A','unique',10]),c,'a repeat after a lost reply gives the same restaurant')
  const branch=await rpc(owner,'manage_team',[c,'add_outlet',null,null,'B','daily',true])
  const invite=await rpc(owner,'invite_staff',[c,branch,'staff@integration.test'])
  await rpc(staff,'accept_invite',[invite])
@@ -68,6 +69,13 @@ export async function testTransactions(db,config,captureSnapshot){
  assert.equal((await rpc(owner,'export',[c,person.id])).phone,phone)
  await rpc(owner,'close_case',[c,caseId,'Verified in person'])
  await testReceipts(db,config,c,person.id)
+ await testOrders(db,rpc,{c,outlet:branch,owner,staff,person:person.id,buyer:{client:buyer,second:async()=>{
+  const phone=new Client(config),{rows:[{claims}]}=await buyer.query("select current_setting('request.jwt.claims') claims")
+  await phone.connect()
+  await phone.query('set role authenticated')
+  await phone.query("select set_config('request.jwt.claims',$1,false)",[claims])
+  return phone
+ }}})
  let snapshot
  if(captureSnapshot){
   await rpc(buyer,'club',[c,'preferences',{sms:true,whatsapp:true,birthday:'02-29',anniversary:'10-20'}])

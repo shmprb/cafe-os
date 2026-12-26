@@ -4,8 +4,19 @@
 .frame :global(.astryx-layout-panel):has(nav) { background: radial-gradient(120% 40% at 0 0, #2c2d31, #0000), #0c0c0e; }
 /* The phone's top bar is part of the same stone. */
 .frame :global(.astryx-app-shell-header) { color-scheme: dark; color: var(--color-text-primary); background: #0c0c0e; }
+/* A long name gives way there, so it ends with its ellipsis before the menu button. */
+.frame :global(.astryx-app-shell-header .astryx-side-nav-heading) { min-width: 0; margin-inline-end: var(--spacing-1); }
+/* The address someone is signed in with is shown whole, on a second line if it must. */
+.frame :global(.astryx-side-nav-section) > div > span > span { white-space: normal; overflow-wrap: anywhere; }
 .bar { display: none; }
+/* The navigation belongs to the window, so it follows the window's width. Everything on a page follows the page.
+   The first HTML is drawn before that width is known: until the right navigation is there, its room is kept, so the page never moves. */
+@media (min-width: 768px) {
+  .frame :global(.astryx-app-shell-header) { display: none; }
+  .frame:has(:global(.astryx-app-shell-header)) [role="main"] { border-inline-start: 260px solid #0c0c0e; }
+}
 @media (max-width: 767px) {
+  .frame:not(:has(:global(.astryx-app-shell-header))) { border-block-start: 3rem solid #0c0c0e; }
   .frame:has(.bar) [role="main"] { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
   .bar { position: fixed; z-index: 20; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: var(--spacing-1) var(--spacing-2) calc(var(--spacing-1) + env(safe-area-inset-bottom)); background: #0c0c0e; }
   .bar a { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 3.25rem; border-radius: var(--radius-container); color: #b4b5ba; font-size: .75rem; text-decoration: none; transition: color .2s, background .2s; }

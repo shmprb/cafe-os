@@ -6,6 +6,7 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text } from "@astryxdesign/core/Text";
 import { AuthCard } from "@/components/auth/frame";
 import { EmailField, PasswordField, SubmitButton } from "@/components/auth/inputs";
+import { credentialFailureMessage } from "@/components/auth/policy";
 import { emailProblem, passes, passwordProblem, useField } from "@/components/auth/use-field";
 import { useHydrated } from "@/components/auth/use-hydrated";
 import { createClient } from "@/lib/supabase/client";
@@ -24,19 +25,18 @@ export function FounderLogin({ destination }: { destination: string }) {
     setBusy(true);
     setMessage("");
     try {
-      const { error } = await createClient().auth.signInWithPassword({
+      const { auth } = await createClient();
+      const { error } = await auth.signInWithPassword({
         email: email.value.trim(),
         password: password.value,
       });
-      if (!error) {
-        window.location.replace("/sign-in?next=" + encodeURIComponent(destination));
-        return;
-      }
-      setMessage(error.status === 429 ? "Too many attempts. Wait a few minutes, then try again." : "The email address or password is wrong. Check both and try again.");
-    } catch {
-      setMessage("Could not reach Maître. Check your connection and try again.");
+      if (error) throw error;
+      window.location.replace("/sign-in?next=" + encodeURIComponent(destination));
+    } catch (failure) {
+      setMessage(credentialFailureMessage(failure instanceof Error ? failure.message : ""));
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   return (

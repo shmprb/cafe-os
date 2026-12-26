@@ -14,7 +14,8 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { call, type Workspace } from "@/lib/api";
+import { call, meaningOf, type Workspace } from "@/lib/api";
+import { cleanCode } from "@/lib/validation/typed";
 import { AuthCard } from "@/components/auth/frame";
 import { SubmitButton } from "@/components/auth/inputs";
 import { FinishStage, openDome } from "@/components/auth/stage";
@@ -34,7 +35,7 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
   const [cafe, setCafe] = useState(initial.cafe?.id);
   const name = useField(100);
   const outlet = useField(100);
-  const inviteCode = useField(200);
+  const inviteCode = useField(200, cleanCode);
   const [otherCode, setOtherCode] = useState(false);
   const [rate, setRate] = useState(10);
   const [rewardWrong, setRewardWrong] = useState<RewardProblems>({});
@@ -115,7 +116,7 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "This step was not saved. Try again.";
-      if (message === "MFA_REQUIRED") window.location.replace("/auth/mfa?next=" + encodeURIComponent("/onboarding?kind=owner"));
+      if (meaningOf(err) === "two_step") window.location.replace("/auth/mfa?next=" + encodeURIComponent("/onboarding?kind=owner"));
       else setError(invitationFailureMessage(message));
     } finally {
       setBusy(false);

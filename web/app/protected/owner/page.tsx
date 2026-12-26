@@ -10,7 +10,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { MediaTheme } from "@astryxdesign/core/theme";
 import { Rolling } from "@/features/commerce/rolling";
-import { PageHeader, PageSection } from "@/components/layout/page";
+import { Page, PageHeader, PageSection } from "@/components/layout/page";
 import { OverviewFilters } from "./filters";
 import { LatestSales } from "./latest-sales";
 import s from "./overview.module.css";
@@ -89,6 +89,6 @@ async function OverviewScreen({ searchParams }: { searchParams: Promise<Filters>
   );
 }
 
-export default function Page({ searchParams }: { searchParams: Promise<Filters> }) {
-  return <Suspense fallback={<Spinner label="Loading overview" />}><OverviewScreen searchParams={searchParams} /></Suspense>;
+export default function OverviewPage({ searchParams }: { searchParams: Promise<Filters> }) {
+  return <Page><Suspense fallback={<Spinner label="Loading overview" />}><OverviewScreen searchParams={searchParams} /></Suspense></Page>;
 }

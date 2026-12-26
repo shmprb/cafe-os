@@ -36,7 +36,8 @@ const groups = [
 ] as const;
 type NavItem = { href: string; title: string; icon: typeof Settings };
 
-export function WorkspaceShell({ name, role, email, children }: { name: string; role: "owner" | "staff"; email: string; children: React.ReactNode }) {
+/** The frame around every workspace screen. It leaves the width to each screen's `Page`. */
+export function WorkspaceShell({ name, role, email, phone, children }: { name: string; role: "owner" | "staff"; email: string; phone: boolean; children: React.ReactNode }) {
   const pathname = usePathname();
   const owner = role === "owner";
   const today: NavItem[] = owner ? [overview, checkout, orders, transactions] : [checkout, orders, { ...transactions, title: "My transactions" }];
@@ -51,6 +52,7 @@ export function WorkspaceShell({ name, role, email, children }: { name: string; 
     <div className={s.frame}>
       <AppShell
         height="auto"
+        mobileNav={{ defaultIsMobile: phone }}
         sideNav={
           <MediaTheme mode="dark"><SideNav
             header={<SideNavHeading icon={<Dome />} heading="Maître" subheading={name} headingHref={today[0].href} />}

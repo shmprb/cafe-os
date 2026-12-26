@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { Page } from "@/components/layout/page";
 import { loadOwner } from "@/features/owner/access";
 import { FailedPage, LoadingPage } from "@/features/owner/states";
 import { Subscription } from "@/features/commerce/account";
@@ -14,6 +15,6 @@ async function Account() {
   return <Subscription initial={data} />;
 }
 
-export default function Page() {
-  return <Suspense fallback={<LoadingPage title="Subscription" label="Loading subscription" />}><Account /></Suspense>;
+export default function SubscriptionPage() {
+  return <Page width="record"><Suspense fallback={<LoadingPage title="Subscription" label="Loading subscription" />}><Account /></Suspense></Page>;
 }

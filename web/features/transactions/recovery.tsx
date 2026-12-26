@@ -15,45 +15,50 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { MediaTheme } from "@astryxdesign/core/theme";
 import { Dome } from "@/components/layout/brand";
 import { PageHeader, PageSection } from "@/components/layout/page";
-import { dateTime, dateIST, message, money } from "@/components/loyalty/format";
-import { Notice, ReceiptFields } from "@/components/loyalty/ui";
+import { dateTime, dateIST, money, pointsText } from "@/components/loyalty/format";
+import { failureText, NotLoaded, Notice } from "@/components/loyalty/ui";
+import { step, useStepFocus } from "@/components/layout/step-focus";
 import { problem, report } from "@/features/owner/manage";
 import s from "@/features/owner/objects.module.css";
-import { call, type Claim, type Outlet, type Sale } from "@/lib/api";
+import { call, meaningOf, type Claim, type Outlet, type Sale } from "@/lib/api";
+import { newId } from "@/lib/live";
+import { limit } from "@/lib/validation/typed";
+import { ReceiptFields } from "./receipt-fields";
 
 export function Recovery({ cafe, outlets }: { cafe: string; outlets: Outlet[] }) {
   const [claims, setClaims] = useState<Claim[] | null>(null);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<unknown>(null);
   const [notice, setNotice] = useState<{ text: string; given: boolean }>();
   const [version, setVersion] = useState(0);
   const [chosen, setChosen] = useState("");
+  const area = useStepFocus();
 
   useEffect(() => {
     let stopped = false;
     void call<Claim[]>("cafe_recovery", { c: cafe }).then(
       (rows) => { if (!stopped) setClaims(rows); },
-      (failure) => { if (!stopped) setError(message(failure)); },
+      (reason) => { if (!stopped) setFailure(reason); },
     );
     return () => { stopped = true; };
   }, [cafe, version]);
 
   function refresh() {
-    setError("");
+    setFailure(null);
     setVersion((current) => current + 1);
   }
 
   const current = claims?.find((claim) => claim.id === chosen) ?? claims?.[0];
   return (
-    <VStack gap={8}>
+    <VStack gap={8} ref={area}>
       <PageHeader title="Recovery" description={claims?.length ? "The customer approved a reward and no receipt is saved yet. If the checkout has stopped, check the POS, then choose what happened." : undefined}>
         <Button label="Refresh" onClick={refresh} />
       </PageHeader>
-      {error && <Notice>{error}</Notice>}
-      {notice && <VStack gap={3} key={notice.text}>
+      {failure !== null && <NotLoaded failure={failure} retry={refresh} />}
+      {notice && <VStack gap={3} key={notice.text} {...step}>
         <MediaTheme mode="dark"><div className={s.case}><Dome size={96} className={`${s.lid} ${notice.given ? s.lifted : s.closed}`} /></div></MediaTheme>
         <Notice tone="good">{notice.text}</Notice>
       </VStack>}
-      {!claims && !error && <Spinner label="Loading approved rewards" />}
+      {!claims && failure === null && <Spinner label="Loading approved rewards" />}
       {claims?.length === 0 && <EmptyState headingLevel={2} title="Nothing to settle" description="An approved reward appears here, with its points held, until its receipt is saved." />}
       {claims && claims.length > 1 && <VStack as="nav" aria-label="Rewards to settle">
         <List hasDividers header={`${claims.length} to settle`}>
@@ -88,6 +93,7 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
   const [problems, setProblems] = useState<{ reason?: string; checked?: string }>({});
   const lock = useRef(false);
   const saved = useRef<ReceiptArgs | null>(null);
+  const area = useStepFocus();
 
   async function resolve(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -117,11 +123,11 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
           status = await call<Claim>("cafe_claim", { claim: claim.id, op: "status" }).catch(() => null);
           if (status?.status !== "released") throw failure;
         }
-        done(`${claim.cost.toLocaleString("en-IN")} points released to ${claim.name}.`, false);
+        done(`${pointsText(claim.cost)} released to ${claim.name}.`, false);
       }
       if (mode === "save") {
         const args = saved.current ?? {
-          c: claim.c, o: claim.o, customer: claim.customer, req: crypto.randomUUID(), receipt_no: receipt.trim(), amount: claim.amount, rule: claim.rule, claim: claim.id,
+          c: claim.c, o: claim.o, customer: claim.customer, req: newId(), receipt_no: receipt.trim(), amount: claim.amount, rule: claim.rule, claim: claim.id,
           ...(daily ? { series, business_day: date } : {}),
         };
         saved.current = args;
@@ -129,6 +135,8 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
         try {
           sale = await call<Sale>("cafe_record_loyalty_sale", args);
         } catch (failure) {
+          // Without a sign-in or access nothing can be asked, so what was typed stays as it is.
+          if (!["unknown", "refused"].includes(meaningOf(failure))) throw failure;
           try {
             sale = await call<Sale | null>("cafe_result", { c: claim.c, req: args.req });
             setUncertain(false);
@@ -141,7 +149,7 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
         done(`Receipt ${sale.receipt} saved for ${sale.name}.`, true);
       }
     } catch (failure) {
-      setError(message(failure));
+      setError(failureText(failure));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -161,7 +169,7 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
     setError("");
   }
 
-  const points = claim.cost.toLocaleString("en-IN");
+  const points = pointsText(claim.cost);
   return (
     <PageSection
       title={`${claim.name} approved a free ${item}${size ? ` (${size})` : ""}`}
@@ -169,10 +177,11 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
     >
       <MediaTheme mode="dark"><div className={s.case}><Dome size={96} className={`${s.lid} ${s.half}`} /></div></MediaTheme>
       <MetadataList orientation="horizontal">
-        <MetadataListItem label="Points held">{points}</MetadataListItem>
+        <MetadataListItem label="Points held">{claim.cost.toLocaleString("en-IN")}</MetadataListItem>
         <MetadataListItem label="Bill before GST">{money(claim.amount)}</MetadataListItem>
       </MetadataList>
       {error && <Notice>{error}</Notice>}
+      <VStack ref={area}><VStack key={mode} role="group" aria-label={mode === "save" ? "Enter the POS receipt" : mode === "release" ? `Release ${points}` : "What happened"} {...step}>
       {!mode && <Grid columns={{ minWidth: 280, max: 2 }} gap={4}>
         <Card>
           <VStack gap={3} hAlign="start">
@@ -189,17 +198,17 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
         <Card>
           <VStack gap={3} hAlign="start">
             <Heading level={3}>The free item was not given</Heading>
-            <Text as="p" color="secondary">Release the {points} points. {claim.name} can use them again.</Text>
+            <Text as="p" color="secondary">Release the {points}. {claim.name} can use them again.</Text>
             <Button label="Release points" onClick={() => start("release")} />
           </VStack>
         </Card>
       </Grid>}
       {mode && <form method="post" noValidate onSubmit={resolve}>
         <VStack gap={4} maxWidth={640}>
-          <Heading level={3}>{mode === "save" ? "Enter the POS receipt" : `Release ${points} points`}</Heading>
+          <Heading level={3}>{mode === "save" ? "Enter the POS receipt" : `Release ${points}`}</Heading>
           {mode === "save"
             ? <ReceiptFields daily={daily} date={date} receipt={receipt} series={series} onDate={(value) => change(setDate, value)} onReceipt={(value) => change(setReceipt, value)} onSeries={(value) => change(setSeries, value)} disabled={busy || uncertain} />
-            : <TextArea label="Reason for release" isRequired value={reason} status={problem(problems.reason)} isDisabled={busy} onChange={(value) => { setReason(value.slice(0, 240)); setProblems({ ...problems, reason: undefined }); }} />}
+            : <TextArea label="Reason for release" isRequired value={reason} status={problem(problems.reason)} isDisabled={busy} onChange={(value) => { setReason(limit(value, 240)); setProblems({ ...problems, reason: undefined }); }} />}
           <CheckboxInput
             label={mode === "save" ? `I checked that this POS receipt includes the free ${item}.` : "I checked the POS. The free item was not given."}
             value={checked} status={problem(problems.checked)} isDisabled={busy}
@@ -211,6 +220,7 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
           </HStack>
         </VStack>
       </form>}
+      </VStack></VStack>
     </PageSection>
   );
 }

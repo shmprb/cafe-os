@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
@@ -8,9 +8,12 @@ import { Link } from "@astryxdesign/core/Link";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { call, type Claim, type Customer, type Sale } from "@/lib/api";
-import { Notice, Status } from "@/components/loyalty/ui";
-import { dateTime, interrupted, message, money, phoneNumber } from "@/components/loyalty/format";
+import { call, callOnce, meaningOf, type Claim, type Customer, type Sale } from "@/lib/api";
+import { newId, useLive, useRequestId } from "@/lib/live";
+import { limit } from "@/lib/validation/typed";
+import { failureText, Notice, Status } from "@/components/loyalty/ui";
+import { dateTime, money, phoneNumber } from "@/components/loyalty/format";
+import { step, useStepFocus } from "@/components/layout/step-focus";
 import s from "./receipt.module.css";
 
 function Line({ label, strong, children }: { label: string; strong?: boolean; children: React.ReactNode }) {
@@ -35,35 +38,19 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onBusy, onClose, 
   const [phoneError, setPhoneError] = useState("");
   const phoneField = useRef<HTMLInputElement>(null);
   const lock = useRef(false);
-  const token = useRef<{ payload: string; req: string } | null>(null);
+  const request = useRequestId();
+  const area = useStepFocus();
   const [claimDraft, setClaimDraft] = useState<{ customer: string; req: string } | null>(null);
-  const claimId = claim?.status === "requested" ? claim.id : !claim ? recoveryClaim : undefined;
+  const [mismatched, setMismatched] = useState(false);
   const selectionLocked = Boolean(claimDraft || claim);
   const replacement = claim?.customer ?? customer?.id;
 
-  useEffect(() => {
-    if (!claimId || !owner) return;
-    let disposed = false;
-    let timer: number;
-    async function check() {
-      try {
-        const response = await call<Claim>("cafe_claim", { claim: claimId, op: "status" });
-        if (disposed) return;
-        if (response.original !== sale.id) {
-          setError("This approval is for a different sale.");
-          return;
-        }
-        setClaim((current) => current && current.status !== "requested" ? current : response);
-        if (response.status !== "requested") return;
-      } catch (failure) {
-        if (disposed) return;
-        setError(message(failure));
-      }
-      timer = window.setTimeout(check, 2500);
-    }
-    void check();
-    return () => { disposed = true; window.clearTimeout(timer); };
-  }, [claimId, owner, sale.id]);
+  // An approval is followed until the customer has answered.
+  const followed = claim ? (claim.status === "requested" ? claim.id : null) : recoveryClaim ?? null;
+  const answer = useLive(owner && !mismatched ? followed : null, (id) => call<Claim>("cafe_claim", { claim: id, op: "status" }), { every: 2500 });
+  if (answer.data && answer.data.original !== sale.id) setMismatched(true);
+  else if (answer.data && answer.data.status !== claim?.status) setClaim(answer.data);
+  const lost = answer.failure !== null && failureText(answer.failure, "Connection lost. Still checking for the answer.");
 
   async function run(task: string, action: () => Promise<void>) {
     if (lock.current) return;
@@ -74,7 +61,7 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onBusy, onClose, 
     try {
       await action();
     } catch (failure) {
-      setError(message(failure));
+      setError(failureText(failure));
     } finally {
       lock.current = false;
       setBusy("");
@@ -101,17 +88,18 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onBusy, onClose, 
 
   function requestApproval() {
     if (!customer?.linked || !sale.reward_version || lock.current) return;
-    const request = claimDraft ?? { customer: customer.id, req: crypto.randomUUID() };
-    setClaimDraft(request);
+    const draft = claimDraft ?? { customer: customer.id, req: newId() };
+    setClaimDraft(draft);
     void run("request", async () => {
       try {
-        const response = await call<Claim>("cafe_request_reward", {
-          c: cafe, o: sale.o, ...request, version: sale.reward_version, amount: sale.eligible, rule: sale.rule, original: sale.id,
+        const response = await callOnce<Claim>("cafe_request_reward", {
+          c: cafe, o: sale.o, ...draft, version: sale.reward_version, amount: sale.eligible, rule: sale.rule, original: sale.id,
         });
         setClaim(response);
         setClaimDraft(null);
       } catch (failure) {
-        if (!interrupted(failure)) setClaimDraft(null);
+        // Only a clear no ends a request. Otherwise it may have arrived, so the next try repeats the same one.
+        if (meaningOf(failure) === "refused") setClaimDraft(null);
         throw failure;
       }
     });
@@ -120,15 +108,15 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onBusy, onClose, 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (lock.current || !reason.trim() || (mode === "correct" && (!replacement || (sale.spent > 0 && claim?.status !== "approved")))) return;
-    const key = JSON.stringify([mode, reason.trim(), replacement, claim?.id]);
-    const req = token.current?.payload === key ? token.current.req : crypto.randomUUID();
-    token.current = { payload: key, req };
+    const req = request.of([mode, reason.trim(), replacement, claim?.id]);
     void run(mode, async () => {
       if (mode === "reverse") {
-        await call<string>("cafe_reverse_loyalty_sale", { c: cafe, sale: sale.id, reason: reason.trim(), req });
+        await callOnce<string>("cafe_reverse_loyalty_sale", { c: cafe, sale: sale.id, reason: reason.trim(), req });
+        request.done();
         onComplete(`Receipt ${sale.receipt} reversed. It stays in the list, marked Reversed.`);
       } else if (mode === "correct" && replacement) {
-        await call<Sale>("cafe_correct", { c: cafe, sale: sale.id, reason: reason.trim(), req, customer: replacement, ...(claim?.status === "approved" ? { claim: claim.id } : {}) });
+        await callOnce<Sale>("cafe_correct", { c: cafe, sale: sale.id, reason: reason.trim(), req, customer: replacement, ...(claim?.status === "approved" ? { claim: claim.id } : {}) });
+        request.done();
         onComplete(`Receipt ${sale.receipt} moved to the correct customer. The list shows both the original and the corrected sale.`);
       }
     });
@@ -136,11 +124,12 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onBusy, onClose, 
 
   const open = owner && sale.status === "completed";
   const working = Boolean(busy);
-  const problem = error && <Notice>{error} {error.includes("two-step") && <Link href="/auth/mfa">Verify sign-in</Link>}</Notice>;
+  const told = mismatched ? "This approval is for a different sale." : error;
+  const problem = told && <Notice>{told}</Notice>;
   const ready = Boolean(reason.trim()) && (mode !== "correct" || Boolean(replacement && (!sale.spent || claim?.status === "approved")));
 
   return (
-    <VStack gap={6}>
+    <VStack gap={6} ref={area}>
       <div className={s.tray}><div className={s.shadow}>
         <VStack gap={4} className={s.paper}>
           <VStack gap={1} hAlign="center">
@@ -177,7 +166,7 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onBusy, onClose, 
       )}
       {!mode && problem}
       {!mode && (
-        <HStack gap={2} wrap="wrap">
+        <HStack gap={2} wrap="wrap" role="group" aria-label="Receipt actions" {...step}>
           {open && <><Button label="Change customer" onClick={() => setMode("correct")} /><Button variant="destructive" label="Reverse points" onClick={() => setMode("reverse")} /></>}
           <Button variant="ghost" label="Close" isDisabled={working} onClick={onClose} />
         </HStack>
@@ -185,7 +174,7 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onBusy, onClose, 
       {open && mode && (
         <>
           <Divider />
-          <VStack gap={1}>
+          <VStack gap={1} {...step}>
             <Heading level={3}>{mode === "reverse" ? "Reverse the points on this receipt" : "Move this receipt to the correct customer"}</Heading>
             <Text as="p" color="secondary">{mode === "reverse" ? "Check the original POS receipt first. This changes the loyalty points only, and the receipt stays in the history." : sale.spent > 0 ? "The original sale stays in the history. This sale used a reward, so the correct customer has to approve it again." : "The original sale stays in the history."}</Text>
           </VStack>
@@ -210,19 +199,20 @@ export function SaleDetail({ sale, cafe, owner, recoveryClaim, onBusy, onClose, 
           {mode === "correct" && customer && sale.spent > 0 && !claim && (customer.linked
             ? <HStack><Button label={claimDraft && !working ? "Retry same approval request" : "Request customer approval"} isLoading={busy === "request"} isDisabled={working && busy !== "request"} onClick={requestApproval} /></HStack>
             : <Notice tone="info">This customer has to link their account before they can approve the reward.</Notice>)}
+          {mode === "correct" && lost && <Text as="p" color="secondary" role="status">{lost}</Text>}
           {mode === "correct" && claim && (
-            <HStack gap={3} vAlign="center" wrap="wrap">
+            <HStack gap={3} vAlign="center" wrap="wrap" role="status" aria-label="Reward approval" {...step}>
               <Status status={claim.status} />
               {claim.status === "requested" && <>
                 <Text color="secondary">Expires {dateTime(claim.expires)} (IST)</Text>
-                <Button size="sm" label="Cancel request" isDisabled={working} onClick={() => void run("cancel", async () => setClaim(await call<Claim>("cafe_claim", { claim: claim.id, op: "cancel" })))} />
+                <Button size="sm" label="Cancel request" isDisabled={working} onClick={() => void run("cancel", async () => setClaim(await answer.act(() => call<Claim>("cafe_claim", { claim: claim.id, op: "cancel" }))))} />
               </>}
               {!recoveryClaim && !["requested", "approved"].includes(claim.status) && <Button size="sm" label="Choose again" onClick={() => { setClaim(null); setClaimDraft(null); }} />}
             </HStack>
           )}
           <form method="post" noValidate onSubmit={submit}>
             <VStack gap={4}>
-              <TextArea label="Reason" width="100%" isRequired rows={3} htmlMaxLength={240} value={reason} isDisabled={working} onChange={(value) => setReason(value.slice(0, 240))} />
+              <TextArea label="Reason" width="100%" isRequired rows={3} value={reason} isDisabled={working} onChange={(value) => setReason(limit(value, 240))} />
               {problem}
               <HStack gap={2} wrap="wrap">
                 <Button type="submit" variant={mode === "reverse" ? "destructive" : "primary"} label={mode === "reverse" ? "Confirm reversal" : "Save correction"} isLoading={busy === mode} isDisabled={busy !== mode && (working || !ready)} />

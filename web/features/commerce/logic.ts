@@ -1,3 +1,4 @@
+import { money } from "../../components/loyalty/format";
 import { previewPoints } from "../checkout/logic";
 
 export const DEMO_CHECKOUT = {
@@ -82,12 +83,7 @@ export function checkGstinFormat(
 export function formatPaise(paise: number): string {
   if (!Number.isFinite(paise) || !Number.isInteger(paise) || paise < 0)
     return "—";
-  const whole = Math.floor(paise / 100);
-  const fraction = paise % 100;
-  const formatted = new Intl.NumberFormat("en-IN", {
-    maximumFractionDigits: 0,
-  }).format(whole);
-  return `₹${formatted}${fraction ? "." + String(fraction).padStart(2, "0") : ""}`;
+  return money(paise);
 }
 
 export function formatPoints(points: number): string {
@@ -104,10 +100,6 @@ export function formatIstDate(value: string | null | undefined): string {
     dateStyle: "medium",
     timeZone: "Asia/Kolkata",
   }).format(date);
-}
-
-export function newRequestId(): string {
-  return crypto.randomUUID();
 }
 
 export type LandingPlan = {

@@ -22,13 +22,16 @@ export function UpdatePassword() {
     if (!passes([password, passwordProblem(password, true)])) return;
     setPending(true);
     setError("");
-    const { error } = await createClient().auth.updateUser({ password: password.value });
-    if (error) {
-      setError(credentialFailureMessage(error.message));
+    try {
+      const { auth } = await createClient();
+      const { error } = await auth.updateUser({ password: password.value });
+      if (error) throw error;
+      window.location.replace("/protected");
+    } catch (failure) {
+      setError(credentialFailureMessage(failure instanceof Error ? failure.message : ""));
+    } finally {
       setPending(false);
-      return;
     }
-    window.location.replace("/protected");
   }
 
   return (

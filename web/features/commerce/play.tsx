@@ -92,7 +92,7 @@ export function Outlets() {
 
   return (
     <VStack gap={4}>
-      <div className={s.outlets}>
+      <div className={s.pair}><div className={s.outlets}>
         {last && <span key={run} className={s.courier} data-from={outlets.indexOf(last)} aria-hidden="true">−{claim}</span>}
         {outlets.map((name) => (
           <Card key={name} padding={6}>
@@ -106,7 +106,7 @@ export function Outlets() {
             </VStack>
           </Card>
         ))}
-      </div>
+      </div></div>
       <Text as="p" role="status">
         {last
           ? `Aarav spent ${claim} at ${last}. ${outlets.find((name) => name !== last)} shows ${formatPoints(left)} too.`

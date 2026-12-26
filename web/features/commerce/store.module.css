@@ -6,7 +6,8 @@
 .pitch { position: relative; z-index: 2; }
 .headline { font-size: clamp(2.5rem, 5vw, 4.5rem); line-height: 1.02; letter-spacing: -.035em; }
 
-.set { position: relative; display: grid; grid-template-columns: 21rem minmax(0, 1fr) 21rem; align-items: center; max-width: 82rem; margin: -3rem auto 0; }
+.set { --card: clamp(21rem, 28vw, 23.5rem); position: relative; display: grid; grid-template-columns: var(--card) minmax(0, 1fr) var(--card); align-items: center; max-width: 82rem; margin: -3rem auto 0; }
+.set:focus-visible { outline: 2px solid var(--color-border-emphasized); outline-offset: var(--spacing-1); border-radius: var(--radius-container); }
 .dome { grid-area: 1 / 1 / 2 / 4; justify-self: center; position: relative; width: min(100%, 45rem); aspect-ratio: 4 / 3; mask: linear-gradient(#000 84%, #0000), linear-gradient(90deg, #0000, #000 14% 86%, #0000); mask-composite: intersect; }
 .dome > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dome > img { transition: opacity .5s; }
@@ -40,12 +41,19 @@
 .code path { fill: currentColor; transform-box: fill-box; transform-origin: center; }
 .table:hover .code path { animation: tile .8s ease-in-out calc(var(--i) * .7s) backwards; }
 
+.pair { container-type: inline-size; }
 .outlets { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-10); }
 .outlets::before { content: ""; position: absolute; top: 50%; left: 25%; right: 25%; border-top: 2px dashed var(--color-border-emphasized); }
 .outlets > div { position: relative; }
 .courier { position: absolute; z-index: 1; top: 50%; left: var(--to); translate: -50% -50%; padding: var(--spacing-1) var(--spacing-3); border-radius: 99px; background: var(--color-background-inverted, #111); color: #fff; font-variant-numeric: tabular-nums; opacity: 0; animation: courier 1s cubic-bezier(.5, 0, .2, 1); }
 .courier[data-from="0"] { --from: 30%; --to: 70%; }
 .courier[data-from="1"] { --from: 70%; --to: 30%; }
+/* Without room for a whole name and button in each, one outlet stands above the other and the link runs down. */
+@container (max-width: 22rem) {
+  .outlets { grid-template-columns: 1fr; }
+  .outlets::before { top: 25%; bottom: 25%; left: 50%; right: auto; border-top: 0; border-left: 2px dashed var(--color-border-emphasized); }
+  .courier { top: var(--to); left: 50%; animation-name: drop; }
+}
 
 .foot { overflow: clip; padding: var(--spacing-10) var(--spacing-6) 0; color: #fff; background: radial-gradient(60% 120% at 50% 110%, #303136, #0000), #0c0c0e; }
 .word { margin: var(--spacing-8) 0 -.17em; font: 600 clamp(6rem, 29vw, 30rem) / .95 var(--font-family-heading, Figtree); letter-spacing: -.055em; text-align: center; white-space: nowrap; color: #0000; background: linear-gradient(#fff, #8b8c92 55%, #2a2a2e 92%); background-clip: text; }
@@ -59,6 +67,7 @@
 @keyframes build { from { transform: scale(0); } }
 @keyframes stand { from { transform: rotateX(58deg) translateY(3rem); } }
 @keyframes courier { from { left: var(--from); opacity: 0; } 20%, 80% { opacity: 1; } to { left: var(--to); opacity: 0; } }
+@keyframes drop { from { top: var(--from); opacity: 0; } 20%, 80% { opacity: 1; } to { top: var(--to); opacity: 0; } }
 @keyframes surface { from { transform: translateY(28%); } }
 
 /* Scroll-led moments, only where the browser can tie them to the page position. */

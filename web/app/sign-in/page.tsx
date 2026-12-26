@@ -3,6 +3,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { redirect } from "next/navigation";
 import { createFounderClient } from "@/lib/supabase/founder";
 import { founderDestination } from "@/lib/site";
+import { visitor } from "@/lib/supabase/who";
 import { SignOut } from "@/components/layout/sign-out";
 import { AuthCard, AuthFrame } from "@/components/auth/frame";
 import { MfaForm } from "@/components/auth/mfa-form";
@@ -19,8 +20,7 @@ type Props = { searchParams: Promise<{ next?: string | string[] }> };
 async function Access({ searchParams }: Props) {
   const db = await createFounderClient();
   const destination = founderDestination((await searchParams).next);
-  const { data } = await db.auth.getClaims();
-  if (!data?.claims) return <FounderLogin destination={destination} />;
+  if (!(await visitor(db))) return <FounderLogin destination={destination} />;
 
   // The database checks founder approval before asking for a second factor.
   const access = await db.rpc("cafe_admin_access");
@@ -35,7 +35,6 @@ async function Access({ searchParams }: Props) {
   const factors = await db.auth.mfa.listFactors();
   return <MfaForm
     factor={factors.data?.totp.find(f => f.status === "verified")?.id}
-    stale={factors.data?.all.filter(f => f.factor_type === "totp" && f.status === "unverified").map(f => f.id) ?? []}
     destination={destination}
     unavailable={Boolean(factors.error)}
   />;

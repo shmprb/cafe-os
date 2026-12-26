@@ -41,6 +41,9 @@ export function credentialFailureMessage(message: string) {
   if (/invalid login credentials/i.test(text)) return "The email address or password is wrong. Check both and try again.";
   if (/signups not allowed/i.test(text)) return "We could not send a code to this email address. Check it, or sign in with your password.";
   if (/already (?:been )?registered/i.test(text)) return "We could not create an account with this email address. If it is yours, sign in or reset your password.";
+  if (/session (?:is )?missing|session.*not found|jwt/i.test(text)) return "Your sign-in has ended. Sign in again.";
+  if (/email not confirmed/i.test(text)) return "This email address is not confirmed yet. Sign in with an emailed code to confirm it.";
+  if (/different from the old password/i.test(text)) return "Choose a password you are not using now.";
   if (/fetch|network/i.test(text)) return "Could not reach Maître. Check your connection and try again.";
   return text || "Could not complete this step. Try again.";
 }

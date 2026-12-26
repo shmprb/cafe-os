@@ -6,6 +6,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { problem, rupeeProblem } from "@/features/owner/manage";
 import type { Reward } from "@/lib/api";
+import { limit } from "@/lib/validation/typed";
 
 const items = [
   "Cookie", "Cappuccino", "Premium coffee", "Espresso", "Latte", "Cold coffee",
@@ -23,7 +24,7 @@ export function RewardFields({ reward, problems = {} }: { reward?: Reward; probl
   return (
     <>
       <Selector label="Item" isRequired htmlName="item" width="100%" value={item} options={reward && !items.includes(reward.item) ? [reward.item, ...items] : items} placeholder="Select a food or drink" status={problem(problems.item)} onChange={(value) => setItem(value ?? undefined)} />
-      <TextInput label="Size or portion" isRequired htmlName="size" value={size} placeholder="Regular, Half plate, 250 ml" autoComplete="off" status={problem(problems.size)} onChange={(value) => setSize(value.slice(0, 30))} />
+      <TextInput label="Size or portion" isRequired htmlName="size" value={size} placeholder="Regular, Half plate, 250 ml" autoComplete="off" status={problem(problems.size)} onChange={(value) => setSize(limit(value, 30))} />
       <NumberInput label="Cost in points" isRequired isIntegerOnly hasClear htmlName="cost" value={cost} status={problem(problems.cost)} onChange={setCost} onEntryErrorChange={(wrong) => { if (wrong) setCost(null); }} />
       <NumberInput label="Minimum bill before GST (₹)" isRequired hasClear htmlName="minimum" step={0.01} value={minimum} status={problem(problems.minimum)} onChange={setMinimum} onEntryErrorChange={(wrong) => { if (wrong) setMinimum(null); }} />
     </>

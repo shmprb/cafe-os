@@ -1,36 +1,24 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { io } from "next/cache";
-import { founderCookies, founderSite } from "../site";
+import { founderSite, secureSite, sessionCookies } from "../site";
 
-/**
- * Especially important if using Fluid compute: Don't put this client in a
- * global variable. Always create a new client within each function when using
- * it.
- */
+/** A client for one request. Never keep it for another: it carries that visitor's sign-in. */
 export async function createClient() {
   await io();
-  const cookieStore = await cookies();
-
+  const jar = await cookies();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
-      cookieOptions: founderSite() ? founderCookies : undefined,
+      cookieOptions: sessionCookies(founderSite(), secureSite()),
       cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
+        getAll: () => jar.getAll(),
+        // Route handlers answer "no-store" themselves. A page cannot set cookies, and the proxy has already done it.
+        setAll(changes) {
           try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options),
-            );
-          } catch {
-            // The `setAll` method was called from a Server Component.
-            // This can be ignored if you have proxy refreshing
-            // user sessions.
-          }
+            for (const { name, value, options } of changes) jar.set(name, value, options);
+          } catch {}
         },
       },
     },

@@ -34,7 +34,7 @@ test('guest, tablet lookup, stale selection, customer-only approval and outlet p
  const customer=await customerContext.newPage()
  await login(customer,person.account,'/my')
  await expect(customer).toHaveURL(/\/my/,{timeout:90000})
- await expect(customer.getByText('See rewards')).toBeVisible()
+ await expect(customer.getByRole('link',{name:'See rewards'})).toBeVisible()
  await customer.screenshot({path:'.checks/'+person.account+'-portal.png',fullPage:true})
  await page.getByRole('button',{name:'Request customer approval'}).click()
  await expect(customer.getByRole('button',{name:'Decline'})).toBeVisible()

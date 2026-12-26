@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Collapsible, CollapsibleGroup } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { VStack } from "@astryxdesign/core/Layout";
@@ -10,8 +8,10 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { PageHeader, PageSection } from "@/components/layout/page";
-import { dateIST, message } from "@/components/loyalty/format";
+import { dateIST } from "@/components/loyalty/format";
 import { Pager } from "@/components/loyalty/sales";
+import { NotLoaded } from "@/components/loyalty/ui";
+import { step, useStepFocus } from "@/components/layout/step-focus";
 import s from "@/features/owner/objects.module.css";
 import { call } from "@/lib/api";
 import { describe, detailRows, type AuditEvent } from "./log";
@@ -34,24 +34,26 @@ function byDay(events: AuditEvent[]) {
 
 export function Activity({ cafe }: { cafe: string }) {
   const [events, setEvents] = useState<AuditEvent[] | null>(null);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<unknown>(null);
   const [page, setPage] = useState(0);
   const [retry, setRetry] = useState(0);
+  const area = useStepFocus();
 
   useEffect(() => {
     let stopped = false;
     void call<AuditEvent[]>("cafe_audit", { c: cafe, page_no: page }).then(
       (rows) => { if (!stopped) setEvents(rows); },
-      (failure) => { if (!stopped) setError(message(failure)); },
+      (reason) => { if (!stopped) setFailure(reason); },
     );
     return () => { stopped = true; };
   }, [cafe, page, retry]);
 
   return (
-    <VStack gap={8}>
+    <VStack gap={8} ref={area}>
       <PageHeader title="Activity" description="Changes made by your team and customers, newest first. Times are in IST." />
-      {error && <Banner status="error" role="alert" title={error} endContent={<Button label="Try again" size="sm" onClick={() => { setError(""); setRetry((value) => value + 1); }} />} />}
-      {!events && !error && <Spinner label="Loading activity" />}
+      <VStack as="section" gap={8} aria-label="Changes" {...step}>
+      {failure !== null && <NotLoaded failure={failure} retry={() => { setFailure(null); setRetry((value) => value + 1); }} />}
+      {!events && failure === null && <Spinner label="Loading activity" />}
       {events && byDay(events).map((day) => <PageSection key={day.key} title={day.title}>
         <div className={s.timeline}><CollapsibleGroup type="multiple" density="balanced">
           {day.events.map((event) => <div key={event.id} className={s.event}><Entry event={event} /></div>)}
@@ -61,6 +63,7 @@ export function Activity({ cafe }: { cafe: string }) {
         ? <EmptyState headingLevel={2} title="Nothing older than this" />
         : <EmptyState headingLevel={2} title="Nothing yet" description="Receipts, rewards, menu changes and team changes are recorded here as they happen." />)}
       {events && <Pager page={page} next={events.length === 25} onChange={(value) => { setEvents(null); setPage(value); }} />}
+      </VStack>
     </VStack>
   );
 }

@@ -7,7 +7,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { PageHeader, PageSection } from "@/components/layout/page";
+import { Page, PageHeader, PageSection } from "@/components/layout/page";
 import { createFounderClient as createClient } from "@/lib/supabase/founder";
 import { businessId } from "@/lib/validation/admin";
 import { PurchaseTable } from "@/features/admin/tables";
@@ -18,7 +18,7 @@ export const metadata = { title: "Business record" };
 
 function Frame({ title, description, status, children }: { title: string; description?: string; status?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <VStack gap={8} maxWidth={880}>
+    <VStack gap={8}>
       <VStack gap={3} hAlign="start">
         <Link hasUnderline href="/admin/businesses">All businesses</Link>
         <PageHeader title={title} description={description}>{status}</PageHeader>
@@ -111,5 +111,5 @@ async function Profile({ params }: { params: Promise<{ id: string }> }) {
 }
 
 export default function BusinessProfile({ params }: { params: Promise<{ id: string }> }) {
-  return <Suspense fallback={<Spinner label="Loading business record" />}><Profile params={params} /></Suspense>;
+  return <Page width="record"><Suspense fallback={<Spinner label="Loading business record" />}><Profile params={params} /></Suspense></Page>;
 }

@@ -8,7 +8,6 @@ import {
   demoTransition,
   formatPaise,
   initialDemoState,
-  newRequestId,
 } from "../../features/commerce/logic";
 import { parseEnquiryInput } from "../../lib/validation/operations";
 
@@ -129,13 +128,4 @@ test("money stays in integer paise and illustrative landing prices are clear", (
       { code: "multi-outlet", monthlyPaise: 199900, outletLimit: 3 },
     ],
   );
-});
-
-test("idempotent request ids are valid UUIDs and differ between attempts", () => {
-  const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-  const first = newRequestId();
-  const second = newRequestId();
-  assert.match(first, pattern);
-  assert.match(second, pattern);
-  assert.notEqual(first, second);
 });

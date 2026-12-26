@@ -17,6 +17,7 @@ import { PageHeader, PageSection } from "@/components/layout/page";
 import { EditDialog, isEmail, useEditor, useForm, useSave } from "@/features/owner/manage";
 import s from "@/features/owner/objects.module.css";
 import { call, type Outlet } from "@/lib/api";
+import { limit } from "@/lib/validation/typed";
 
 type Person = { id: string; email: string; outlets: string[] };
 type Invite = { id: string; email: string; outlet: string; expires: string };
@@ -139,7 +140,7 @@ function InviteForm({ outlets, isOpen, busy, error, onClose, save }: { outlets: 
 
   return (
     <EditDialog title="Invite someone" save="Create invitation" isOpen={isOpen} saving={busy === "save"} busy={Boolean(busy)} error={error} onSubmit={submit} onClose={onClose}>
-      <TextInput label="Staff email" type="email" isRequired autoComplete="off" value={values.email} status={status("email")} onChange={(value) => set("email", value.slice(0, 254))} />
+      <TextInput label="Staff email" type="email" isRequired autoComplete="off" value={values.email} status={status("email")} onChange={(value) => set("email", limit(value, 254))} />
       <Selector label="First outlet" isRequired width="100%" value={values.outlet} options={outlets.map((outlet) => ({ value: outlet.id, label: outlet.name }))} onChange={(value) => value && set("outlet", value)} />
     </EditDialog>
   );

@@ -31,7 +31,7 @@ export function AuthCard({ title, description, before, children }: { title: stri
     <Card padding={6} width="100%">
       <VStack gap={6}>
         {before}
-        <VStack as="header" gap={1}>
+        <VStack gap={1}>
           <Heading level={1} aria-live="polite">{title}</Heading>
           {description && <Text as="p" color="secondary">{description}</Text>}
         </VStack>

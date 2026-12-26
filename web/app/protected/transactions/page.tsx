@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@/components/layout/page";
 import { loadWorkspace } from "@/lib/workspace";
 import { TransactionHistory } from "@/features/transactions/history";
 
@@ -15,5 +15,5 @@ async function HistoryContent({ query }: { query: Query }) {
 }
 
 export default function TransactionsPage({ searchParams }: { searchParams: Query }) {
-  return <Suspense fallback={<VStack gap={8}><PageHeader title="Transactions" /><Spinner label="Loading transactions" /></VStack>}><HistoryContent query={searchParams} /></Suspense>;
+  return <Page><Suspense fallback={<VStack gap={8}><PageHeader title="Transactions" /><Spinner label="Loading transactions" /></VStack>}><HistoryContent query={searchParams} /></Suspense></Page>;
 }

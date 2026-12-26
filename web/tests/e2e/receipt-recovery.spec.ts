@@ -50,6 +50,26 @@ test("revoked access stops retries, hides details and directs the cashier to an 
   await expect(page.getByRole("button", { name: /retry|save loyalty/i })).toHaveCount(0);
   expect(await count(receipt)).toBe(0);
 });
+test("a sign-in that ends keeps the unfinished receipt for the same person", async ({ page }) => {
+  const { receipt, save } = await bill(page);
+  let ended = false;
+  await page.route("**/api/cafe", (route) => {
+    if (ended) return route.fulfill({ status: 401, json: { error: "Your session ended. Sign in again.", code: "SESSION_ENDED" } });
+    return /^cafe_(record_loyalty_sale|result)$/.test(route.request().postDataJSON().op) ? route.abort() : route.continue();
+  });
+  await save.click();
+  const retry = page.getByRole("button", { name: "Retry same receipt" });
+  await expect(page.getByRole("alert").filter({ hasText: /unknown/i })).toBeVisible();
+  ended = true;
+  await retry.click();
+  await expect(page.getByText("Your access has changed")).toHaveCount(0);
+  await expect(retry).toBeVisible();
+  await page.unroute("**/api/cafe");
+  await page.reload();
+  await retry.click();
+  await expect(page.getByText("Loyalty recorded", { exact: true })).toBeVisible();
+  expect(await count(receipt)).toBe(1);
+});
 test("discarded successful response and offline status check recover one sale", async ({ page }) => {
   const { receipt, save } = await bill(page);
   let writes = 0;

@@ -13,8 +13,11 @@ function soft(inner: string, outer: string) {
   return new CanvasTexture(canvas);
 }
 
+// The cup shows once the dome is this far up. It steams for a few seconds, the last ones fading, and then nothing moves.
+const open = 0.55, steaming = 7000, fading = 3000;
+
 /** The dome on its tray. `lift` runs from 0 (closed) to 1 (open); `light` moves the reflections, 0 to 1. */
-export function stage(canvas: HTMLCanvasElement, still: boolean) {
+export function stage(canvas: HTMLCanvasElement) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -43,37 +46,35 @@ export function stage(canvas: HTMLCanvasElement, still: boolean) {
   const warm = new PointLight("#ffd9a0", 0, 9, 1.6);
   warm.position.set(0, 1.9, 0.9);
   scene.add(warm);
-  const steam = Array.from({ length: 7 }, () => new Sprite(new SpriteMaterial({ map: soft("rgba(255,255,255,.55)", "rgba(255,255,255,0)"), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
+  const haze = soft("rgba(255,255,255,.55)", "rgba(255,255,255,0)");
+  const steam = Array.from({ length: 7 }, () => new Sprite(new SpriteMaterial({ map: haze, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
   scene.add(...steam);
 
-  let goal = 0, lift = 0, speed = 0, light = 0.5, glow = 0.5, frame = 0, last = 0, seen = true;
+  let goal = 0, lift = 0, speed = 0, light = 0.5, glow = 0.5, frame = 0, last = 0, dry = 0, seen = true;
 
   function draw(now: number) {
     frame = 0;
     const dt = Math.min(0.033, (now - last) / 1000 || 0.016);
     last = now;
-    if (still) { lift = goal; glow = light; }
-    else {
-      speed += ((goal - lift) * 26 - speed * 7.2) * dt;
-      lift += speed * dt;
-      glow += (light - glow) * Math.min(1, dt * 5);
-    }
+    speed += ((goal - lift) * 26 - speed * 7.2) * dt;
+    lift += speed * dt;
+    glow += (light - glow) * Math.min(1, dt * 5);
     for (const dome of domes) {
       dome.position.set(lift * 0.42, 0.1 + lift * 1.62, 0);
       dome.rotation.z = -lift * 0.3;
     }
     warm.intensity = Math.max(0, lift) * 16;
     scene.environmentRotation = new Euler(0, (glow - 0.5) * 1.5, 0);
-    const open = still ? 0 : Math.max(0, (lift - 0.55) / 0.45);
+    const vapour = Math.min(1, Math.max(0, (lift - open) / (1 - open))) * Math.min(1, Math.max(0, (dry - now) / fading));
     steam.forEach((puff, i) => {
       const t = (now / 3400 + i / steam.length) % 1;
       puff.position.set(-0.05 + Math.sin(t * 6 + i * 2) * 0.13 * (0.4 + t), 0.9 + t * 1.35, 0.1);
       puff.scale.setScalar(0.28 + t * 0.6);
-      puff.material.opacity = Math.min(1, open) * Math.sin(t * Math.PI) * 0.16;
+      puff.material.opacity = vapour * Math.sin(t * Math.PI) * 0.16;
     });
     renderer.render(scene, camera);
-    const moving = Math.abs(goal - lift) > 0.0005 || Math.abs(speed) > 0.0005 || Math.abs(light - glow) > 0.001 || open > 0;
-    if (moving && seen && !still) frame = requestAnimationFrame(draw);
+    const moving = Math.abs(goal - lift) > 0.0005 || Math.abs(speed) > 0.0005 || Math.abs(light - glow) > 0.001 || vapour > 0;
+    if (moving && seen) frame = requestAnimationFrame(draw);
   }
   const wake = () => { if (!frame && seen) { last = performance.now(); frame = requestAnimationFrame(draw); } };
 
@@ -95,7 +96,11 @@ export function stage(canvas: HTMLCanvasElement, still: boolean) {
   watch.observe(canvas);
 
   return {
-    lift(value: number) { goal = value; wake(); },
+    lift(value: number) {
+      if (value > open && goal <= open) dry = performance.now() + steaming;
+      goal = value;
+      wake();
+    },
     light(value: number) { light = value; wake(); },
     end() {
       cancelAnimationFrame(frame);
@@ -106,6 +111,8 @@ export function stage(canvas: HTMLCanvasElement, still: boolean) {
         geometry?.dispose();
         material?.dispose();
       });
+      stone.material.alphaMap?.dispose();
+      haze.dispose();
       scene.environment?.dispose();
       renderer.dispose();
     },

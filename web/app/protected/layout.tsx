@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Center } from "@astryxdesign/core/Center";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { headers } from "next/headers";
+import { onPhone } from "@/components/layout/phone";
 import { WorkspaceShell } from "@/components/layout/workspace-shell";
 import { authDestination } from "@/components/auth/destinations";
 import { loadWorkspace } from "@/lib/workspace";
@@ -16,7 +17,7 @@ async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
     redirect("/auth/mfa?next=" + encodeURIComponent(next));
   }
   if (!cafe.ready) redirect("/onboarding");
-  return <WorkspaceShell name={cafe.name} role={cafe.role} email={email}>{children}</WorkspaceShell>;
+  return <WorkspaceShell name={cafe.name} role={cafe.role} email={email} phone={await onPhone()}>{children}</WorkspaceShell>;
 }
 
 export default function ProtectedLayout({ children }: { children: React.ReactNode }) {

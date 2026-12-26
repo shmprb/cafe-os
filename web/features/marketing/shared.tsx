@@ -69,12 +69,16 @@ export function LoyaltyCard({
   /** Heading level of the restaurant's name. */
   level?: 1 | 2 | 3;
 }) {
+  const own = brand.colour.toLowerCase() !== plain.colour;
   return (
     <MediaTheme mode="dark">
     <Card padding={0} maxWidth={480} role="region" aria-label="Loyalty card">
+      {/* One light falls from the top of the card. A colour the owner chose lies over it as a head of its own. */}
+      <VStack className={s.stage}>
       <VStack
         padding={4}
-        style={{ backgroundColor: brand.colour, color: readableOn(brand.colour) }}
+        className={own ? s.head : undefined}
+        style={own ? { backgroundColor: brand.colour, color: readableOn(brand.colour) } : undefined}
       >
         <HStack gap={3} vAlign="center">
           {/* Logos may be see-through, so they sit on white. */}
@@ -87,7 +91,7 @@ export function LoyaltyCard({
           </StackItem>
         </HStack>
       </VStack>
-      <VStack padding={4} gap={6} className={s.stage}>
+      <VStack padding={4} gap={6}>
         <VStack gap={0.5}>
           <Text type="display-1"><Points value={points} /></Text>
           <Text>{points === 1 ? "point" : "points"} to use now</Text>
@@ -107,6 +111,7 @@ export function LoyaltyCard({
         )}
         <Text color="secondary">{member}</Text>
         </VStack>
+      </VStack>
       </VStack>
     </Card>
     </MediaTheme>

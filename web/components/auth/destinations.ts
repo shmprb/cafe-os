@@ -2,6 +2,31 @@ const allowed = /^\/(?:protected|onboarding|my)(?:\/|$)/;
 const authPages = new Set(["/founder", "/auth/update-password", "/auth/mfa"]);
 const adminPath = /^\/admin(?:\/businesses(?:\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?)?$/i;
 
+type Check = (value: string) => boolean;
+const id: Check = (value) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+const oneOf = (...values: string[]): Check => (value) => values.includes(value);
+const day: Check = (value) => {
+  const date = /^\d{4}-\d\d-\d\d$/.test(value) ? new Date(value + "T00:00:00Z") : null;
+  return Boolean(date && !Number.isNaN(date.valueOf()) && date.toISOString().startsWith(value));
+};
+const joining = { c: id, invite: id, focus: oneOf("feedback", "review", "join") };
+
+/** The address values each screen opens with. Any other value is dropped, so a crafted link carries nothing else through sign-in. */
+const kept: Record<string, Record<string, Check>> = {
+  "/admin": { days: oneOf("7", "30", "90") },
+  "/admin/businesses": { state: oneOf("active", "inactive"), review: oneOf("unsubmitted", "pending", "reviewed", "needs_changes") },
+  "/founder": { view: oneOf("businesses", "activity"), enquiry: id, business: id },
+  "/protected/owner": { outlet: id, day },
+  "/protected/transactions": { sale: id, claim: id, customer: id },
+  "/my": joining,
+  "/my/link": joining,
+  "/my/order": { c: id, t: (value) => /^[0-9a-f]{32}$/.test(value) },
+  "/my/rewards": { c: id, tab: oneOf("available") },
+  "/my/history": { c: id },
+  "/my/account": { c: id },
+  "/onboarding": { kind: oneOf("owner", "staff") },
+};
+
 function cleanDestination(value: unknown, depth: number): string | null {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\"))
     return null;
@@ -13,48 +38,13 @@ function cleanDestination(value: unknown, depth: number): string | null {
     if (/%2f|%5c/i.test(url.pathname)) return null;
     if (!allowed.test(url.pathname) && !authPages.has(url.pathname) && !adminPath.test(url.pathname)) return null;
     const params = new URLSearchParams();
-    if (url.pathname === "/admin") {
-      const period=url.searchParams.get("days");
-      if(period && ["7","30","90"].includes(period)) params.set("days",period);
+    for (const [name, passes] of Object.entries(kept[url.pathname.replace(/\/$/, "")] ?? {})) {
+      const given = url.searchParams.get(name);
+      if (given && passes(given)) params.set(name, given);
     }
-    if (url.pathname === "/admin/businesses") {
-      const state=url.searchParams.get("state");
-      const review=url.searchParams.get("review");
-      if(state && ["active","inactive"].includes(state))params.set("state",state);
-      if(review && ["unsubmitted","pending","reviewed","needs_changes"].includes(review))params.set("review",review);
-    }
-    const keys =
-      url.pathname === "/protected/transactions"
-        ? ["sale", "claim", "customer"]
-        : url.pathname.startsWith("/my")
-          ? url.pathname === "/my/order"
-            ? ["c", "t"]
-            : url.pathname === "/my" || url.pathname === "/my/link" ? ["c","invite","focus"] : ["c"]
-          : [];
-    for (const key of keys) {
-      const id = url.searchParams.get(key);
-      if (!id) continue;
-      if (key === "focus") {
-        if (["feedback","review","join"].includes(id)) params.set(key,id);
-        continue;
-      }
-      if (key === "t" ? /^[0-9a-f]{32}$/.test(id) : /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))
-        params.set(key, id);
-    }
-    if (url.pathname === "/my/rewards" && url.searchParams.get("tab") === "available")
-      params.set("tab", "available");
-    const kind = url.searchParams.get("kind");
-    if (url.pathname === "/onboarding" && (kind === "owner" || kind === "staff")) params.set("kind", kind);
-    if (url.pathname === "/auth/mfa" && url.searchParams.getAll("next").length === 1)
-      params.set("next", url.searchParams.get("next")!);
-    if (params.has("next")) {
-      const nested = params.getAll("next");
-      params.delete("next");
-      if (nested.length === 1 && depth < 4) {
-        const safeNested = cleanDestination(nested[0], depth + 1);
-        if (safeNested) params.set("next", safeNested);
-      }
-    }
+    const nested = url.pathname === "/auth/mfa" ? url.searchParams.getAll("next") : [];
+    const next = nested.length === 1 && depth < 4 ? cleanDestination(nested[0], depth + 1) : null;
+    if (next) params.set("next", next);
     const search = params.toString();
     return url.pathname + (search ? "?" + search : "");
   } catch {

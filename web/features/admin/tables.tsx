@@ -4,14 +4,16 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Table, pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { Fit, Rows } from "@/components/layout/rows";
 import type { BusinessRow } from "./types";
 import { Review, countOf, dateLabel, formatCount, moneyLabel, words } from "./ui";
 
+/** The columns below, with 240px for a business name. */
+const businessesWidth = 890;
 const businesses: TableColumn<BusinessRow>[] = [
   {
     key: "name", header: "Business", width: proportional(3, { minWidth: 200 }),
@@ -31,29 +33,31 @@ const businesses: TableColumn<BusinessRow>[] = [
 
 /** A table where every column fits, and rows with the same facts where they do not. */
 export function BusinessTable({ rows }: { rows: BusinessRow[] }) {
-  const narrow = useMediaQuery("(max-width: 1199px)");
-  if (narrow) return (
-    <List hasDividers edge="outset" aria-label="Businesses">
-      {rows.map((b) => (
-        <ListItem
-          key={b.id}
-          href={`/admin/businesses/${b.id}`}
-          align="start"
-          label={<Text>{b.name}</Text>}
-          description={
-            <VStack>
-              {b.legal_name && b.legal_name !== b.name && <Text type="supporting" color="secondary">{b.legal_name}</Text>}
-              <Text type="supporting" color="secondary">{b.active ? "Active" : "Inactive"}, {countOf(b.outlets, "active outlet")}</Text>
-              <Text type="supporting" color="secondary">{b.simulated_plan_status ? `Simulated plan ${b.simulated_plan_status}` : "No simulated plan"}</Text>
-              <Text type="supporting" color="secondary">Registered {dateLabel(b.created_at)}</Text>
-            </VStack>
-          }
-          endContent={<Review status={b.review_status} />}
-        />
-      ))}
-    </List>
+  return (
+    <Fit needs={businessesWidth} stacked={
+      <List hasDividers edge="outset" aria-label="Businesses">
+        {rows.map((b) => (
+          <ListItem
+            key={b.id}
+            href={`/admin/businesses/${b.id}`}
+            align="start"
+            label={<Text>{b.name}</Text>}
+            description={
+              <VStack>
+                {b.legal_name && b.legal_name !== b.name && <Text type="supporting" color="secondary">{b.legal_name}</Text>}
+                <Text type="supporting" color="secondary">{b.active ? "Active" : "Inactive"}, {countOf(b.outlets, "active outlet")}</Text>
+                <Text type="supporting" color="secondary">{b.simulated_plan_status ? `Simulated plan ${b.simulated_plan_status}` : "No simulated plan"}</Text>
+                <Text type="supporting" color="secondary">Registered {dateLabel(b.created_at)}</Text>
+              </VStack>
+            }
+            endContent={<Review status={b.review_status} />}
+          />
+        ))}
+      </List>
+    }>
+      <Table data={rows} columns={businesses} idKey="id" hasHover aria-label="Businesses" />
+    </Fit>
   );
-  return <Table data={rows} columns={businesses} idKey="id" hasHover aria-label="Businesses" />;
 }
 
 // Each page link only knows what follows it, so the way back is remembered here as pages are opened.
@@ -78,5 +82,5 @@ const purchases: TableColumn<Purchase>[] = [
 ];
 
 export function PurchaseTable({ rows }: { rows: Purchase[] }) {
-  return <Table data={rows} columns={purchases} idKey="id" aria-label="Simulated purchases" />;
+  return <Rows data={rows} columns={purchases} idKey="id" label="Simulated purchases" />;
 }

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, type KeyboardEvent } from "react";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
@@ -35,6 +35,8 @@ const phone: Record<DemoStage, string> = {
 };
 const progress: Record<DemoStage, number> = { ready: 0, requested: 1, approved: 2, settled: 3, declined: 0 };
 
+const keys: Record<string, DemoAction> = { 1: "request", 2: "approve", 3: "settle" };
+
 // How far the dome is lifted at each step.
 const lifted: Record<DemoStage, number> = { ready: 0, requested: 0.05, approved: 0.2, settled: 1, declined: 0 };
 
@@ -44,39 +46,32 @@ function step(sale: DemoState, action: DemoAction) {
 
 export function Demo() {
   const [sale, act] = useReducer(step, null, initialDemoState);
-  const card = useRef<HTMLDivElement>(null);
   const next = useRef<HTMLButtonElement>(null);
-  const clicked = useRef(false);
+  const used = useRef(false);
   const main = counter[sale.stage];
   const asking = sale.stage === "requested";
 
   function press(action: DemoAction) {
-    clicked.current = true;
+    used.current = true;
     act(action);
   }
 
-  // The next button is sometimes on the other card, so a click carries focus to it.
+  // The next button is sometimes on the other card, so focus goes with every step.
   useEffect(() => {
-    if (clicked.current) next.current?.focus();
-    clicked.current = false;
+    if (used.current) next.current?.focus();
+    used.current = false;
   }, [sale.stage]);
 
-  useEffect(() => {
-    // 1, 2, 3 run the sale, but only while the demo is on screen and nobody is typing.
-    function key(event: KeyboardEvent) {
-      const action = ({ 1: "request", 2: "approve", 3: "settle" } as Record<string, DemoAction>)[event.key];
-      if (!action || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-      if ((event.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) return;
-      const box = card.current?.getBoundingClientRect();
-      if (!box || box.bottom < 80 || box.top > innerHeight - 80) return;
-      act(action);
-    }
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  }, []);
+  // 1, 2 and 3 run the sale only while the keyboard is in the sample. A click anywhere in it brings the keyboard there.
+  function key(event: KeyboardEvent) {
+    const action = keys[event.key];
+    if (!action || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    press(action);
+  }
 
   return (
-    <div ref={card} id="demo" className={s.set} data-stage={sale.stage} role="region" aria-label="Interactive checkout demo">
+    <div id="demo" className={s.set} data-stage={sale.stage} role="region" aria-label="Interactive checkout demo" tabIndex={-1} onKeyDown={key}>
       <Dome lift={lifted[sale.stage]} />
       <span className={s.call} aria-hidden="true" />
       <div className={s.counter}>
@@ -86,7 +81,7 @@ export function Demo() {
               <Heading level={2}>At the counter</Heading>
               <Badge label="Sample sale" />
             </HStack>
-            <Stepper activeStep={progress[sale.stage]} label="Sale progress" density="compact" horizontalOptions={{ minimumStepWidth: 70, collapsedVariant: "withLabel" }}>
+            <Stepper activeStep={progress[sale.stage]} label="Sale progress" density="compact">
               <Step step={0} label="Ask" />
               <Step step={1} label="Approve" />
               <Step step={2} label="Save" />
@@ -126,7 +121,7 @@ export function Demo() {
           <Text color="secondary" hasTabularNumbers>Pending <Rolling name="pending" value={sale.pending} /></Text>
         </HStack>
         <HStack className={s.hint} vAlign="center" gap={2}>
-          <Text color="secondary">Press</Text><Kbd keys="1" /><Kbd keys="2" /><Kbd keys="3" />
+          <Text color="secondary">Select the sample, then press</Text><Kbd keys="1" /><Kbd keys="2" /><Kbd keys="3" />
         </HStack>
       </VStack>
       </div>
