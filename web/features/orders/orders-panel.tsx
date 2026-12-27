@@ -12,6 +12,7 @@ import { Grid } from "@astryxdesign/core/Grid";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading, Text } from "@astryxdesign/core/Text";
@@ -19,11 +20,11 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { ToggleButton, ToggleButtonGroup } from "@astryxdesign/core/ToggleButton";
 import { useToast } from "@astryxdesign/core/Toast";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { call, callOnce, type OrderContext, type Workspace } from "@/lib/api";
+import { ApiError, call, callOnce, type OrderContext, type Workspace } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { limit } from "@/lib/validation/typed";
 import { PageHeader } from "@/components/layout/page";
-import { dateIST, dateTime, money } from "@/components/loyalty/format";
+import { dateIST, dateTime, money, pointsText } from "@/components/loyalty/format";
 import { clock, pointsNews, problemText, withOrder, type Order } from "./order";
 import { OrderLines, OrderPad } from "./order-pad";
 import { Freshness, useHeldFocus } from "./screen";
@@ -164,6 +165,51 @@ function CancelOrder({ order, busy, error, onConfirm, onClose }: {
   );
 }
 
+const ANOTHER = "another";
+/** Asked when a bill for this customer was entered in Checkout around the time of the order, because one meal earns once. */
+function SameBill({ order, busy, error, onConfirm, onClose }: {
+  order: Order; busy: boolean; error: string; onConfirm: (answer: { bill: string } | { apart: string[] }) => void; onClose: () => void;
+}) {
+  const [picked, setPicked] = useState("");
+  const [missing, setMissing] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const chosen = picked === ANOTHER || order.bills.some((bill) => bill.id === picked) ? picked : "";
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (chosen) return onConfirm(chosen === ANOTHER ? { apart: order.bills.map((bill) => bill.id) } : { bill: chosen });
+    setMissing(true);
+    list.current?.querySelector("input")?.focus();
+  }
+  return (
+    <Dialog isOpen purpose={busy ? "required" : "form"} padding={6} width={480} onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <form noValidate onSubmit={submit}>
+        <VStack gap={4}>
+          <DialogHeader title="Is this already entered in Checkout?" subtitle={`${order.number}, ${order.customer}, ${money(order.total)}`} />
+          <div ref={list}>
+            <RadioList
+              label="The bill for this order" isRequired value={chosen} isDisabled={busy} onChange={(value: string) => { setPicked(value); setMissing(false); }}
+              status={missing ? { type: "error", message: "Choose the bill, or say that it is not there." } : undefined}
+            >
+              {order.bills.map((bill) => <RadioListItem
+                key={bill.id} value={bill.id} label={`Receipt ${bill.receipt}`}
+                description={<Text type="supporting" color="secondary">{clock(bill.at)}. {bill.earned > 0 ? `${pointsText(bill.earned)} already added.` : "It earned no points."}</Text>}
+                endContent={<Text hasTabularNumbers textWrap="nowrap">{money(bill.amount)}</Text>}
+              />)}
+              <RadioListItem value={ANOTHER} label="It is not there" description={<Text type="supporting" color="secondary">The order adds its own points.</Text>} />
+            </RadioList>
+          </div>
+          {error && <Banner status="error" role="alert" title={error} />}
+          <HStack gap={2} hAlign="end" wrap="wrap">
+            <Button label="Not now" isDisabled={busy} onClick={onClose} />
+            <Button type="submit" variant="primary" label="Mark as paid" isLoading={busy} />
+          </HStack>
+        </VStack>
+      </form>
+    </Dialog>
+  );
+}
+
 /** The server keeps this many finished orders in the queue, the latest ones. */
 const KEPT = 30;
 function FinishedOrders({ orders, now }: { orders: Order[]; now: number }) {
@@ -218,6 +264,7 @@ export function OrdersPanel({ workspace, first }: {
   const [working, setWorking] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState({ at: "", text: "" });
   const [cancelling, setCancelling] = useState<Order | null>(null);
+  const [matching, setMatching] = useState("");
   const [lane, setLane] = useState<Order["status"]>("received");
   const [now, setNow] = useState(first.at);
   const { outlet } = visit;
@@ -240,6 +287,7 @@ export function OrdersPanel({ workspace, first }: {
   function changeOutlet(next: string) {
     setVisit({ outlet: next, count: visit.count + 1 });
     setCancelling(null);
+    setMatching("");
   }
 
   const placeOrder = (params: Record<string, unknown>) => live.act(async () => {
@@ -248,22 +296,32 @@ export function OrdersPanel({ workspace, first }: {
     return order;
   });
 
-  async function updateOrder(order: Order, action: string, reason: string | null = null) {
+  async function updateOrder(order: Order, action: string, more: { reason?: string; bill?: string; apart?: string[] } = {}) {
     if (working[order.id]) return false;
+    if (action === "mark_paid" && order.bills.length && !more.bill && !more.apart) {
+      setProblem({ at: "", text: "" });
+      setMatching(order.id);
+      return false;
+    }
     setWorking((all) => ({ ...all, [order.id]: action }));
     setProblem({ at: here, text: "" });
     try {
       const updated = await live.act(async () => {
-        const saved = await call<Order>("cafe_order_update", { order_id: order.id, action, reason });
+        const saved = await call<Order>("cafe_order_update", { order_id: order.id, action, ...more });
         live.put((list) => withOrder(list, saved));
         return saved;
       });
       const points = pointsNews(updated);
       say(action === "mark_paid"
-        ? `Order ${updated.number} marked as paid. ${points ? `${points} for ${updated.customer}.` : "It earned no points at the current rate."}`
+        ? `Order ${updated.number} marked as paid${updated.bill ? ` on bill ${updated.bill}. Its points were already added.` : `. ${points ? `${points} for ${updated.customer}.` : "It earned no points at the current rate."}`}`
         : action === "cancel" ? `Order ${updated.number} cancelled.` : `Order ${updated.number} is now ${updated.status}.`);
       return true;
     } catch (failure) {
+      // The bill arrived after this list was read. The fresh list has it.
+      if (failure instanceof ApiError && failure.code === "CHECK_BILLS") {
+        await live.check();
+        setMatching(order.id);
+      }
       setProblem({ at: here, text: problemText(failure, `The connection dropped, so the change to order ${order.number} may or may not be saved. Look at where it is in the queue before you try again.`) });
       return false;
     } finally {
@@ -299,6 +357,7 @@ export function OrdersPanel({ workspace, first }: {
   const unpaid = waiting.filter((order) => order.status === "served" && order.payment === "unpaid");
   const finished = (orders ?? []).filter((order) => order.status === "cancelled" || (order.status === "served" && order.payment === "paid"));
   const received = waiting.filter((order) => order.status === "received").length;
+  const matched = orders?.find((order) => order.id === matching && order.payment === "unpaid" && order.bills.length > 0);
   const problemHere = problem.at === here ? problem.text : "";
   const unloaded = !orders && live.failure ? problemText(live.failure, "The orders did not load. Check the connection.") : "";
 
@@ -358,7 +417,7 @@ export function OrdersPanel({ workspace, first }: {
           </PageHeader>
           <Freshness live={live} ended="You no longer have access to this outlet. Ask the owner to add you again." />
         </VStack>
-        {problemHere && !cancelling && (
+        {problemHere && !cancelling && !matched && (
           <Banner
             status="error" role="alert" title={problemHere}
             endContent={<Button size="sm" variant="ghost" label="Close" onClick={() => setProblem({ at: "", text: "" })} />}
@@ -375,7 +434,13 @@ export function OrdersPanel({ workspace, first }: {
         {cancelling && (
           <CancelOrder
             key={cancelling.id} order={cancelling} error={problemHere} busy={working[cancelling.id] === "cancel"} onClose={() => { setProblem({ at: "", text: "" }); setCancelling(null); }}
-            onConfirm={(reason) => void updateOrder(cancelling, "cancel", reason).then((done) => { if (done) setCancelling(null); })}
+            onConfirm={(reason) => void updateOrder(cancelling, "cancel", { reason }).then((done) => { if (done) setCancelling(null); })}
+          />
+        )}
+        {matched && (
+          <SameBill
+            key={matched.id} order={matched} error={problemHere} busy={working[matched.id] === "mark_paid"} onClose={() => { setProblem({ at: "", text: "" }); setMatching(""); }}
+            onConfirm={(answer) => void updateOrder(matched, "mark_paid", answer).then((done) => { if (done) setMatching(""); })}
           />
         )}
         <VisuallyHidden role="status">{received ? `${received} ${received === 1 ? "order" : "orders"} waiting in Received` : ""}</VisuallyHidden>

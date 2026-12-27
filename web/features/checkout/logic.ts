@@ -15,6 +15,9 @@ export type CheckoutBill = Omit<CheckoutRequest, "version"> & {
   claim?: string;
   series?: string;
   business_day?: string;
+  /** The orders this bill pays, and those that staff said are not on it. */
+  orders?: string[];
+  apart?: string[];
   review?: ReviewReason;
 };
 export type ApprovalRef = { outlet: string; claim: string };

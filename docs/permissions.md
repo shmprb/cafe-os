@@ -5,7 +5,7 @@
 | Guest | Sign in, confirm a code, recover access |
 | Verified account without a membership | Consume an invitation addressed to the same verified email |
 | Customer with a portal link | Read that membership's own rewards and history, approve or decline requests, order from a scanned table QR code (up to 10 open orders at one restaurant) and submit privacy requests |
-| Staff | Find a customer through exact phone lookup, register with permission, check out and see their own activity at active assigned outlets; place orders and manage the order queue for assigned outlets |
+| Staff | Find a customer through exact phone lookup, register with permission, check out and see their own activity at active assigned outlets; place orders and manage the order queue for assigned outlets; see which orders and Checkout bills of a customer may be the same bill |
 | Owner with authenticator verification | Manage their business and its outlets, menu, tables and QR codes, team and versioned programme, handle corrections, interruptions and orders, audit and process privacy requests |
 | Approved founder with authenticator verification | Read the [founder console](super-admin.md) and manage enquiries, reviews and simulation permission in its Inbox. No café membership or customer browsing is granted. |
 | Operator | Issue owner invitations from a trusted environment |

@@ -57,7 +57,16 @@ export async function testTransactions(db,config,captureSnapshot){
  await rpc(buyer,'claim',[claim.id,'approve'])
  assert.equal((await rpc(buyer,'portal',[c])).customer.reserved,1000)
  const final=[c,claim.o,person.id,id(),'ABC-22',30000,cafe.rule,claim.id,'TILL1','2026-01-01']
- const sale=await rpc(claim.o===o?owner:staff,'record_loyalty_sale',final)
+ // The reward is given on the bill of a table order, which that one bill pays.
+ const cashier=claim.o===o?owner:staff
+ const plate=await rpc(owner,'menu_manage',[c,'save',null,'Thali','','Food',31500,true,id()])
+ const order=await rpc(cashier,'staff_order_create',[c,claim.o,null,person.id,JSON.stringify([{id:plate,quantity:1}]),null,id()])
+ await assert.rejects(rpc(cashier,'record_loyalty_sale',final),/CHECK_ORDERS/)
+ const sale=await rpc(cashier,'record_loyalty_sale',[...final,[order.id],[]])
+ const settled=(await rpc(cashier,'orders',[c,claim.o])).find(x=>x.id===order.id)
+ assert.deepEqual([settled.payment,settled.bill,settled.earned],['paid',sale.receipt,30])
+ assert.equal((await rpc(cashier,'order_update',[order.id,'mark_paid'])).earned,30)
+ for(const step of ['start_preparing','mark_ready','mark_served'])await rpc(cashier,'order_update',[order.id,step])
  assert.deepEqual(sale.balance,{available:200,pending:30,reserved:0})
  await assert.rejects(rpc(owner,'record_loyalty_sale',[...final.slice(0,3),id(),'OTHER',...final.slice(5)]),/APPROVAL/)
  assert.equal((await rpc(buyer,'my_history',[c])).length,2)

@@ -16,7 +16,10 @@ create function pg_temp.owner() returns void language sql as $$ select pg_temp.s
 create function pg_temp.staff() returns void language sql as $$ select pg_temp.sign_as(staff_id,staff_session,'aal1') from f $$;
 create function pg_temp.buyer() returns void language sql as $$ select pg_temp.sign_as(buyer,buyer_session,'aal1') from f $$;
 create function pg_temp.basket(item uuid,quantity int default 1) returns jsonb language sql as $$ select jsonb_build_array(jsonb_build_object('id',item,'quantity',quantity)) $$;
-create function pg_temp.act(o jsonb,action text,why text default null) returns jsonb language sql as $$ select public.cafe_order_update((o->>'id')::uuid,action,why) $$;
+-- These tests are about numbers and steps. Whoever asks says that every bill and order is a separate one. See one_bill.sql for that.
+create function pg_temp.act(o jsonb,action text,why text default null) returns jsonb language sql as $$
+ select public.cafe_order_update((o->>'id')::uuid,action,why,null,array(select b.id from public.orders x,cafe_private.order_bills(x) b where x.id=(o->>'id')::uuid))
+$$;
 create function pg_temp.finish(o jsonb) returns jsonb language plpgsql as $$
 declare r jsonb;
 begin
@@ -28,7 +31,8 @@ create function pg_temp.till(outlet uuid,who uuid,printed text,series text defau
 declare c uuid:=coalesce(cafe,(select org from f));
 begin
  insert into cafe_private.selections values(c,outlet,who,auth.uid(),now()+interval '20 minutes') on conflict do nothing;
- return public.cafe_record_loyalty_sale(c,outlet,who,gen_random_uuid(),printed,30000,(select rule_id from public.organisations where id=c),null,series,on_day)->>'receipt';
+ return public.cafe_record_loyalty_sale(c,outlet,who,gen_random_uuid(),printed,30000,(select rule_id from public.organisations where id=c),null,series,on_day,
+  null,array(select q.id from cafe_private.bill_orders(c,outlet,who,now()) q))->>'receipt';
 exception when raise_exception then return sqlerrm;
 end $$;
 
@@ -152,7 +156,7 @@ select pg_temp.act(y,'cancel','Paid at the counter') from f;
 select is(pg_temp.till(shop,bina,y->>'number'),y->>'number','the bill of a cancelled order can be recorded at the counter') from f;
 update f set y=public.cafe_staff_order_create(org,shop,null,bina,pg_temp.basket(soup),null,gen_random_uuid());
 insert into public.loyalty_receipts(organisation_id,outlet_id,number) select org,shop,y->>'number' from f;
-select throws_ok(format('select public.cafe_order_update(%L,%L)',y->>'id','mark_paid'),'P0001','DUPLICATE_RECEIPT','a number already recorded is not paid twice') from f;
+select throws_ok(format('select pg_temp.act(%L,%L)',y,'mark_paid'),'P0001','DUPLICATE_RECEIPT','a number already recorded is not paid twice') from f;
 select is(pg_temp.act(y,'cancel','Already recorded')->>'status','cancelled','and that order can still be closed') from f;
 
 -- Points on an order follow the ledger.

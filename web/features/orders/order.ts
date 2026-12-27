@@ -13,6 +13,8 @@ export const itemCount = (value: number) => `${value} ${value === 1 ? "item" : "
 export function pointsNews(order: Order) {
   if (order.points === "reversed") return "Points taken back";
   if (order.points === "moved") return "Points moved to another customer";
+  // Several orders can be on one bill, and each of them shows what the whole bill earned.
+  if (order.bill) return order.earned > 0 ? `${pointsText(order.earned)} for bill ${order.bill}` : `Paid on bill ${order.bill}`;
   return order.earned > 0 ? `${pointsText(order.earned)} added` : "";
 }
 

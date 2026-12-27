@@ -18,9 +18,10 @@ import { PageHeader, PageSection } from "@/components/layout/page";
 import { dateTime, dateIST, money, pointsText } from "@/components/loyalty/format";
 import { failureText, NotLoaded, Notice } from "@/components/loyalty/ui";
 import { step, useStepFocus } from "@/components/layout/step-focus";
+import { BillOrders, countedAdvice, useBillOrders } from "@/features/checkout/bill-orders";
 import { problem, report } from "@/features/owner/manage";
 import s from "@/features/owner/objects.module.css";
-import { call, meaningOf, type Claim, type Outlet, type Sale } from "@/lib/api";
+import { ApiError, call, meaningOf, type Claim, type Outlet, type Sale } from "@/lib/api";
 import { newId } from "@/lib/live";
 import { limit } from "@/lib/validation/typed";
 import { ReceiptFields } from "./receipt-fields";
@@ -78,7 +79,7 @@ export function Recovery({ cafe, outlets }: { cafe: string; outlets: Outlet[] })
   );
 }
 
-type ReceiptArgs = { c: string; o: string; customer: string; req: string; receipt_no: string; amount: number; rule: string; claim: string; series?: string; business_day?: string };
+type ReceiptArgs = { c: string; o: string; customer: string; req: string; receipt_no: string; amount: number; rule: string; claim: string; series?: string; business_day?: string; orders?: string[]; apart?: string[] };
 
 function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; done: (text: string, given: boolean) => void }) {
   const [mode, setMode] = useState<"save" | "release" | "">("");
@@ -90,10 +91,12 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [uncertain, setUncertain] = useState(false);
-  const [problems, setProblems] = useState<{ reason?: string; checked?: string }>({});
+  const [problems, setProblems] = useState<{ orders?: string; reason?: string; checked?: string }>({});
   const lock = useRef(false);
   const saved = useRef<ReceiptArgs | null>(null);
   const area = useStepFocus();
+  const asked = useBillOrders(claim.c, claim.o, mode === "save" ? claim.customer : null);
+  const advice = countedAdvice(asked);
 
   async function resolve(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -108,6 +111,7 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
       return;
     }
     if (!report(event.currentTarget, {
+      orders: mode === "save" && !uncertain && !asked.isAnswered ? "Tick the orders on this bill, or say that it is another bill." : undefined,
       reason: mode === "release" && !reason.trim() ? "Say why the points are released." : undefined,
       checked: checked ? undefined : "Check the POS first, then tick this.",
     }, setProblems)) return;
@@ -129,6 +133,7 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
         const args = saved.current ?? {
           c: claim.c, o: claim.o, customer: claim.customer, req: newId(), receipt_no: receipt.trim(), amount: claim.amount, rule: claim.rule, claim: claim.id,
           ...(daily ? { series, business_day: date } : {}),
+          ...asked.params(),
         };
         saved.current = args;
         let sale;
@@ -144,7 +149,14 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
             setUncertain(true);
             throw new Error("It is not known whether the receipt was saved. Retry the same receipt: it cannot be saved twice.");
           }
-          if (!sale) throw failure;
+          if (!sale) {
+            // The answer about the orders may have to change, so what is sent next is put together again.
+            if (failure instanceof ApiError && failure.code === "CHECK_ORDERS") {
+              saved.current = null;
+              await asked.live.check();
+            }
+            throw failure;
+          }
         }
         done(`Receipt ${sale.receipt} saved for ${sale.name}.`, true);
       }
@@ -206,6 +218,11 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
       {mode && <form method="post" noValidate onSubmit={resolve}>
         <VStack gap={4} maxWidth={640}>
           <Heading level={3}>{mode === "save" ? "Enter the POS receipt" : `Release ${points}`}</Heading>
+          {mode === "save" && <BillOrders
+            asked={{ ...asked, choose(values) { saved.current = null; setProblems({ ...problems, orders: undefined }); asked.choose(values); } }}
+            name={claim.name} problem={asked.isAnswered ? undefined : problems.orders} isDisabled={busy || uncertain}
+          />}
+          {advice && <Notice>{`${advice.title}. ${advice.text} To count the free ${item} as well, first reverse the order’s entry in Transactions, then enter this receipt here.`}</Notice>}
           {mode === "save"
             ? <ReceiptFields daily={daily} date={date} receipt={receipt} series={series} onDate={(value) => change(setDate, value)} onReceipt={(value) => change(setReceipt, value)} onSeries={(value) => change(setSeries, value)} disabled={busy || uncertain} />
             : <TextArea label="Reason for release" isRequired value={reason} status={problem(problems.reason)} isDisabled={busy} onChange={(value) => { setReason(limit(value, 240)); setProblems({ ...problems, reason: undefined }); }} />}
@@ -215,7 +232,7 @@ function RecoveryCase({ claim, daily, done }: { claim: Claim; daily: boolean; do
             onChange={(value) => { setChecked(value); setProblems({ ...problems, checked: undefined }); }}
           />
           <HStack gap={2}>
-            <Button label={mode === "release" ? "Confirm release" : uncertain ? "Retry same receipt" : "Save receipt"} variant={mode === "save" ? "primary" : "destructive"} type="submit" isLoading={busy} />
+            <Button label={mode === "release" ? "Confirm release" : uncertain ? "Retry same receipt" : "Save receipt"} variant={mode === "save" ? "primary" : "destructive"} type="submit" isLoading={busy} isDisabled={mode === "save" && Boolean(advice)} />
             <Button label="Back" isDisabled={busy || uncertain} onClick={() => start("")} />
           </HStack>
         </VStack>

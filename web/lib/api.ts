@@ -1,8 +1,12 @@
 export type Reward={id:string,version:string,item:string,size:string,cost:number,minimum:number,active:boolean}
 export type MenuItem={id:string,name:string,description:string,category:string,price:number,active:boolean}
 export type DiningTable={id:string,outlet_id:string,outlet:string,label:string,active:boolean,token:string}
+/** A bill from Checkout that may be for an order. */
+export type TillBill={id:string,receipt:string,amount:number,at:string,earned:number}
+/** An order that a bill from the till may be for. `counted` when it was already paid in Orders. */
+export type BillOrder={id:string,number:string,at:string,total:number,counted:boolean,table:string|null,earned:number}
 export type OrderLine={name:string,price:number,quantity:number,line_total:number}
-export type CafeOrder={id:string,number:string,channel:'qr'|'staff',status:'received'|'preparing'|'ready'|'served'|'cancelled',payment:'unpaid'|'paid',total:number,note:string,at:string,outlet:string,outlet_id:string,table:string|null,table_id:string|null,customer:string,customer_id:string,earned:number,points:'none'|'added'|'reversed'|'moved',reason:string|null,items:OrderLine[]}
+export type CafeOrder={id:string,number:string,channel:'qr'|'staff',status:'received'|'preparing'|'ready'|'served'|'cancelled',payment:'unpaid'|'paid',total:number,note:string,at:string,outlet:string,outlet_id:string,table:string|null,table_id:string|null,customer:string,customer_id:string,earned:number,points:'none'|'added'|'reversed'|'moved',reason:string|null,bill:string|null,bills:TillBill[],items:OrderLine[]}
 export type OrderContext={cafe:{id:string,name:string},outlet:{id:string,name:string},tables:{id:string,label:string}[],menu:MenuItem[]}
 export type TableOrder={cafe:{id:string,name:string},outlet:{id:string,name:string},table:{id:string,label:string},customer:{id:string,name:string},taking:boolean,menu:MenuItem[],orders:CafeOrder[]}
 export type Outlet={id:string,name:string,numbering:'daily'|'unique',active:boolean}

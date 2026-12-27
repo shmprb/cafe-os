@@ -5,6 +5,8 @@ export const refusals: Record<string, string> = {
   REQUEST_CONFLICT: "This submission was already used with different details.",
   // Only a page opened before an update still sends a new record without its id.
   "A submission ID is required.": "This page is out of date, and nothing was saved. Refresh it, then try again.",
+  CHECK_ORDERS: "Nothing was saved yet. This customer has an order here that may be on this bill. Answer the question about it, then save again.",
+  CHECK_BILLS: "Nothing was saved yet. A bill for this customer was entered in Checkout around the same time. Say whether it is for this order.",
   INSUFFICIENT_POINTS: "There are not enough available points.",
   MINIMUM_SPEND_NOT_MET: "The eligible subtotal is below the minimum spend.",
   APPROVAL_REQUIRED: "Customer approval is required for this reward.",

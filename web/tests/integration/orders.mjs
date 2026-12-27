@@ -21,14 +21,15 @@ export async function testOrders(db, rpc, { c, outlet, owner, staff, buyer, pers
     await other.end();
   }
   const { rows: [added] } = await db.query(`select
-    (select count(*)::int from public.menu_items where organisation_id=$1) dishes,
+    (select count(*)::int from public.menu_items where organisation_id=$1 and name='Soup') dishes,
     (select count(*)::int from public.dining_tables where organisation_id=$1) tables,
     (select count(*)::int from public.loyalty_rewards w join public.loyalty_reward_versions v on v.id=w.current_version where w.organisation_id=$1 and v.item='Tea') teas,
     (select count(*)::int from public.outlets where organisation_id=$1 and name='Twice') outlets`, [c]);
   assert.deepEqual(added, { dishes: 10, tables: 1, teas: 1, outlets: 1 });
   const { token } = (await rpc(owner, "tables", [c])).find((t) => t.id === table);
   const basket = JSON.stringify([{ id: dish, quantity: 1 }]);
-  const orders = async () => (await rpc(staff, "orders", [c, outlet])).filter((o) => o.status !== "cancelled");
+  // Still open: neither cancelled, nor both served and paid.
+  const orders = async () => (await rpc(staff, "orders", [c, outlet])).filter((o) => o.status !== "cancelled" && !(o.status === "served" && o.payment === "paid"));
   const won = (results) => results.filter((r) => r.status === "fulfilled").map((r) => r.value);
   const why = (results) => results.filter((r) => r.status === "rejected").map((r) => r.reason.message);
 
@@ -70,6 +71,28 @@ export async function testOrders(db, rpc, { c, outlet, owner, staff, buyer, pers
   const { rows } = await db.query("select 1 from public.loyalty_receipts where number=$1", [first.number]);
   assert.equal(rows.length, 1);
 
+  // One tab enters the till's bill in Checkout while another marks the order paid. The meal earns once, whoever is first.
+  const { rows: [{ rule_id: rule }] } = await db.query("select rule_id from public.organisations where id=$1", [c]);
+  const answered = async () => (await rpc(owner, "bill_orders", [c, outlet, person])).map((o) => o.id);
+  const earned = async () => (await db.query("select coalesce(sum(delta),0)::int points from public.loyalty_ledger where organisation_id=$1 and customer_id=$2", [c, person])).rows[0].points;
+  for (let round = 0; round < 16; round++) {
+    const seen = await answered();
+    const order = await rpc(staff, "staff_order_create", [c, outlet, null, person, basket, null, id()]);
+    await rpc(owner, "find_loyalty_customer", [c, outlet, "+919820011119"]);
+    const before = await earned();
+    const till = () => rpc(owner, "record_loyalty_sale", [c, outlet, person, id(), "RACE-" + round, 10000, rule, null, "TILL1", "2026-01-01", [order.id], seen]);
+    const pay = () => rpc(staff, "order_update", [order.id, "mark_paid", null, null, order.bills.map((b) => b.id)]);
+    // The first two rounds go one after the other, so that each side is first once. The rest are left to chance.
+    const [one, two] = round % 2 ? [till, pay] : [pay, till];
+    const both = round < 2 ? [...await Promise.allSettled([one()]), ...await Promise.allSettled([two()])] : await Promise.allSettled([one(), two()]);
+    const [entered, paid] = round % 2 ? both : both.toReversed();
+    if (round < 2) assert.equal(entered.status, round ? "fulfilled" : "rejected");
+    assert.equal(paid.status, "fulfilled", paid.reason?.message);
+    assert.equal(await earned(), before + 10);
+    if (entered.status === "rejected") assert.match(entered.reason.message, /CHECK_ORDERS/);
+    assert.equal(paid.value.bill === null, entered.status === "rejected");
+  }
+
   // The owner closes the outlet while an order is being placed there. Never both.
   for (const o of await orders()) {
     if (o.payment === "unpaid") await rpc(staff, "order_update", [o.id, "cancel", "Test"]);
@@ -88,5 +111,5 @@ export async function testOrders(db, rpc, { c, outlet, owner, staff, buyer, pers
     if (!state.active) await close(true);
     for (const o of await orders()) if (o.payment === "unpaid") await rpc(owner, "order_update", [o.id, "cancel", "Test"]);
   }
-  console.log("PASS adding a dish, table, reward and outlet twice at once, repeated orders, shared ids, the open order limit, double payment and closing an outlet, each from two sessions");
+  console.log("PASS adding a dish, table, reward and outlet twice at once, repeated orders, shared ids, the open order limit, double payment, a bill entered and paid at once and closing an outlet, each from two sessions");
 }

@@ -8,6 +8,7 @@ const c=id,o=id,customer=id,rule=id,req=id,sale=id,claim=id,code=typedCode.pipe(
 const phone={p_cafe:c,p_outlet:o,p_phone:indianMobile};
 const orderItems=z.array(z.object({id,quantity:z.int().min(1).max(20)})).min(1).max(30);
 const orderNote=words.max(240);
+const ids=z.array(id).max(200);
 const tableToken=z.string().trim().regex(/^[0-9a-f]{32}$/);
 const page_no=z.int().min(0).max(100000).optional(),search=text.nullish(),day=z.iso.date();
 const operations:Record<string,z.ZodRawShape>={
@@ -30,7 +31,7 @@ const operations:Record<string,z.ZodRawShape>={
  find_loyalty_customer:phone,register_loyalty_customer:{...phone,p_name:text,email_address:email.nullish(),agree:z.literal(true)},issue_link:{c,customer,email_address:email,evidence:reason},link_customer:{code},
  request_reward:{c,o,customer,amount,req,rule,version:id,original:id.nullish()},
  claim:{claim,op:z.enum(['status','approve','decline','cancel','release']),reason:reason.nullish()},
- portal:{c},recovery:{c},record_loyalty_sale:{c,o,customer,req,amount,rule,receipt_no:text.max(64),claim:claim.nullish(),series:text.max(20).nullish(),business_day:day.nullish()},
+ portal:{c},recovery:{c},record_loyalty_sale:{c,o,customer,req,amount,rule,receipt_no:text.max(64),claim:claim.nullish(),series:text.max(20).nullish(),business_day:day.nullish(),orders:ids.nullish(),apart:ids.nullish()},
  checkout_claim:{c,o,req},result:{c,req},correct:{c,sale,reason,req,customer,claim:claim.nullish()},reverse_loyalty_sale:{c,sale,reason,req},
  overview:{c,o:o.nullable(),day},history:{c,o:o.nullish(),start_day:day.nullish(),end_day:day.nullish(),search,filter_status:text.nullish(),customer:customer.nullish(),sale:sale.nullish(),page_no},
  my_history:{c,page_no},directory:{c,search,page_no},audit:{c,page_no},privacy:{c,op:z.enum(['access','erasure','correction','withdraw'])},cases:{c},
@@ -39,7 +40,7 @@ const operations:Record<string,z.ZodRawShape>={
  tables:{c},manage_table:{c,op:z.enum(['add','edit','pause','resume']),target:id.nullish(),outlet:id.nullish(),label:words.min(1).max(30).nullish(),req:req.nullish()},
  order_table:{p_token:tableToken},order_place:{p_token:tableToken,p_items:orderItems,p_note:orderNote.nullish(),p_req:id},
  order_context:{c,o},staff_order_create:{c,o,table_id:id.nullish(),customer:id,items:orderItems,note:orderNote.nullish(),req},
- orders:{c,o},order_update:{order_id:id,action:z.enum(['start_preparing','mark_ready','mark_served','mark_paid','cancel']),reason:reason.nullish()}
+ orders:{c,o},bill_orders:{c,o,customer},order_update:{order_id:id,action:z.enum(['start_preparing','mark_ready','mark_served','mark_paid','cancel']),reason:reason.nullish(),bill:id.nullish(),apart:ids.nullish()}
 };
 export function operation(input:unknown){
  const parsed=z.object({op:z.string().regex(/^cafe_[a-z_]+$/),params:z.unknown()}).safeParse(input);

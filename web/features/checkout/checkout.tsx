@@ -20,7 +20,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { MediaTheme } from "@astryxdesign/core/theme";
-import { call, callOnce, type Claim, type Customer, type Sale, type Workspace } from "@/lib/api";
+import { ApiError, call, callOnce, type Claim, type Customer, type Sale, type Workspace } from "@/lib/api";
 import { newId, useLive } from "@/lib/live";
 import { isEmail, limit } from "@/lib/validation/typed";
 import { PageHeader, PageSection } from "@/components/layout/page";
@@ -31,10 +31,11 @@ import { money, paidPaise, phoneNumber, pointsText, todayIST } from "@/component
 import { foodPicture } from "@/features/rewards/picture";
 import { type CheckoutRequest as Request, type CheckoutBill as Bill, saveApprovalReference, findOpenApproval, clearApprovalReference, terminalClaimMessage, failureKind, previewPoints, confirmBillForCurrentRules } from "./logic";
 import { step, useStepFocus } from "@/components/layout/step-focus";
+import { BillOrders, countedAdvice, useBillOrders } from "./bill-orders";
 import s from "./checkout.module.css";
 
 type IsoDate = NonNullable<React.ComponentProps<typeof DateInput>["value"]>;
-type Field = "phone" | "name" | "email" | "consent" | "receipt" | "date" | "series";
+type Field = "orders" | "phone" | "name" | "email" | "consent" | "receipt" | "date" | "series";
 
 function readSavedBill(key: string): Bill | null {
   try {
@@ -105,6 +106,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const activeRule=liveCatalog?.rule??cafe?.rule??"";
   const activeRewards=liveCatalog?.rewards??workspace.rewards;
   const [sale, setSale] = useState<Sale | null>(null);
+  const [paidOrders, setPaidOrders] = useState<string[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
@@ -120,6 +122,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const receiptField = useRef<HTMLInputElement>(null);
   const dateField = useRef<HTMLInputElement>(null);
   const seriesField = useRef<HTMLInputElement>(null);
+  const ordersField = useRef<HTMLDivElement>(null);
   const recorded = useRef<HTMLElement>(null);
   const posField = useRef<HTMLElement>(null);
   const amount = paidPaise(subtotal);
@@ -131,7 +134,9 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   const claimApproved = claim?.status === "approved";
   const activeClaim = claim?.status === "requested" || claimApproved;
   const liveClaim = activeClaim && !bill && !sale && !denied ? claim?.id : undefined;
-  const showReceipt = Boolean(customer && amount !== null && (!redeem || claimApproved) && !bill && !sale);
+  const asked = useBillOrders(cafe?.id ?? "", outlet, customer && !sale && !bill && !denied ? customer.id : null);
+  const advice = countedAdvice(asked);
+  const showReceipt = Boolean(customer && amount !== null && (!redeem || claimApproved) && !bill && !sale && !advice);
   const confirmedBalance = (sale && (customer || cafe?.role === "owner") ? sale.balance : null) ?? (customer && claimApproved && claim ? {
     available: customer.available - claim.cost,
     pending: customer.pending,
@@ -233,12 +238,15 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   /** Marks the fields that need attention and moves to the first one. */
   function flag(found: Partial<Record<Field, string>>) {
     setProblems(found);
-    const fields: [Field, React.RefObject<HTMLInputElement | null>][] = [["phone", phoneField], ["name", nameField], ["email", emailField], ["consent", consentField], ["receipt", receiptField], ["date", dateField], ["series", seriesField]];
+    const fields: [Field, React.RefObject<HTMLElement | null>][] = [["orders", ordersField], ["phone", phoneField], ["name", nameField], ["email", emailField], ["consent", consentField], ["receipt", receiptField], ["date", dateField], ["series", seriesField]];
     const first = fields.find(([field]) => found[field]);
-    first?.[1].current?.focus();
+    const element = first?.[1].current;
+    (element?.matches("input") ? element : element?.querySelector("input"))?.focus();
     return Boolean(first);
   }
   const settle = (field: Field) => setProblems((current) => ({ ...current, [field]: undefined }));
+  if (problems.orders && asked.isAnswered) settle("orders");
+  const unanswered = asked.isAnswered ? {} : { orders: "Tick the orders on this bill, or say that it is another bill." };
   const status = (field: Field) => problems[field] ? { type: "error" as const, message: problems[field] } : undefined;
 
   function clearLookup() {
@@ -267,6 +275,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     setSeries("");
     setDate(todayIST());
     setSale(null);
+    setPaidOrders([]);
     setBill(null);
     setMayEditBill(false);
     saveBill(storageKey, null);
@@ -331,6 +340,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
   function requestReward() {
     if (!cafe || !customer || amount === null || !selected || operation.current) return;
     if (!claimDraft && (amount < selected.minimum || customer.available < selected.cost || !customer.linked)) return;
+    if (!claimDraft && flag(unanswered)) return;
     const request = claimDraft ?? {
       c: cafe.id, o: outlet, customer: customer.id, version: selected.version, amount, req: newId(), rule: activeRule,
     };
@@ -392,6 +402,12 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
           if(failureKind(checkError)==="no_access")throw checkError;
           throw Error("We do not know yet whether this receipt was saved, so its status is unknown. Retry the same receipt to check. It will not be recorded twice.");
         }
+        // An order arrived, or was paid, while the bill was typed. The question comes back with everything else as it was.
+        if(!result && customer && failure instanceof ApiError && failure.code==="CHECK_ORDERS"){
+          setBill(null);
+          saveBill(storageKey,null);
+          throw failure;
+        }
         if(!result){
           if(kind!=="quote" || unchanged.claim){
             if(kind==="refused")setMayEditBill(true);
@@ -423,21 +439,24 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
     if (!cafe || !customer || !showReceipt || amount === null) return;
     const daily = outletObject?.numbering === "daily";
     if (flag({
+      ...unanswered,
       ...(receipt.trim() ? {} : { receipt: "Enter the POS receipt number." }),
       ...(!daily || (date && date <= todayIST()) ? {} : { date: "Enter the business date from the POS. It cannot be after today." }),
       ...(!daily || /^[A-Z0-9_-]{1,20}$/.test(series) ? {} : { series: "Enter the series from the POS: letters, digits, hyphens or underscores." }),
     })) return;
+    setPaidOrders(asked.ticked.map((order) => order.number));
     record({
       c: cafe.id, o: outlet, customer: customer.id, req: newId(), receipt_no: receipt.trim(), amount, rule: activeRule,
       ...(claimApproved && claim ? { claim: claim.id } : {}),
       ...(daily ? { series, business_day: date } : {}),
+      ...asked.params(),
     });
   }
 
   const firstName = customer?.name.trim().split(/\s+/)[0];
   const rewards = activeRewards.filter((item) => item.active);
   const rate = reviewRate?.rate ?? activeRate;
-  const earning = sale?.earned ?? (bill && reviewRate ? previewPoints(bill.amount, reviewRate.rate) : bill && bill.rule === activeRule ? previewPoints(bill.amount, activeRate) : estimate);
+  const earning = advice ? 0 : sale?.earned ?? (bill && reviewRate ? previewPoints(bill.amount, reviewRate.rate) : bill && bill.rule === activeRule ? previewPoints(bill.amount, activeRate) : estimate);
   const using = sale ? (sale.spent ? { cost: sale.spent, item: sale.item } : null) : claim && activeClaim ? claim : redeem && selected ? selected : null;
   const problem = error && <Notice>{error}</Notice>;
   const working = Boolean(busy);
@@ -461,6 +480,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
         <MetadataListItem label="Receipt">{sale.receipt}</MetadataListItem>
         <MetadataListItem label="Customer">{sale.name}</MetadataListItem>
         <MetadataListItem label="Points earned">{figure(sale.earned)}</MetadataListItem>
+        {paidOrders.length > 0 && <MetadataListItem label="Orders paid">{paidOrders.join(", ")}</MetadataListItem>}
         {sale.spent > 0 && <MetadataListItem label="Points used">{figure(sale.spent)}{sale.item && ` for ${sale.item}`}</MetadataListItem>}
       </MetadataList>
       {stacked && balances}
@@ -541,13 +561,20 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
           </VStack>
         </Card>
       )}
-      <TextInput
+      <BillOrders asked={asked} name={firstName ?? ""} problem={problems.orders} isDisabled={locked && asked.isAnswered} field={ordersField} />
+      {advice && <VStack gap={4} {...step}>
+        <Banner status={advice.isOpen ? "warning" : "info"} role="status" title={advice.title} description={advice.text} />
+        <HStack gap={2} wrap="wrap">
+          {advice.isOpen ? <Button variant="primary" size="lg" label="Open Orders" href="/protected/orders" /> : <Button variant="primary" size="lg" label="Start next sale" onClick={nextSale} />}
+        </HStack>
+      </VStack>}
+      {!advice && <TextInput
         ref={amountField} label="Paid subtotal" size="lg" width="100%" startIcon={IndianRupee} inputMode="decimal" autoComplete="off" placeholder="0.00"
-        description="What they paid for food and drink, before GST. Leave out the free item."
+        description={`What they paid for food and drink, before GST. Leave out the free item.${asked.ticked.length ? ` The menu prices of ${asked.ticked.length === 1 ? "this order" : "these orders"} come to ${money(asked.ticked.reduce((sum, order) => sum + order.total, 0))}.` : ""}`}
         value={subtotal} isDisabled={locked} onChange={(value) => { setSubtotal(value); setReward(""); }}
         status={subtotal && amount === null ? { type: "error", message: "Enter an amount from ₹0.01 to ₹10,00,000, with up to two decimal places." } : undefined}
-      />
-      {!claim && rewards.length > 0 && (customer.linked ? (
+      />}
+      {!advice && !claim && rewards.length > 0 && (customer.linked ? (
         <RadioList
           label="Reward" value={redeem ? reward : "none"} isDisabled={locked}
           status={missing ? { type: "warning", message: "The subtotal changed. Choose the reward again, or earn points only." } : undefined}
@@ -570,7 +597,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
           })}
         </RadioList>
       ) : <Text as="p" color="secondary">To use a reward, {firstName} first links their account by email. This sale can still earn points.</Text>)}
-      {redeem && !claim && selected && (
+      {redeem && !advice && !claim && selected && (
         <VStack gap={4}>
           <Text as="p">{firstName} approves this on their phone. {pointsText(selected.cost)} will be held once they do.</Text>
           {problem}

@@ -42,7 +42,7 @@ const actions: Record<string, string | ((details: Details) => string)> = {
   order_preparing: (d) => `started preparing ${order(d)}`,
   order_ready: (d) => `marked ${order(d)} as ready`,
   order_served: (d) => `marked ${order(d)} as served`,
-  order_paid: (d) => `marked ${order(d)} as paid${typeof d.earned === "number" ? `, adding ${pointsText(d.earned)}` : ""}`,
+  order_paid: (d) => `marked ${order(d)} as paid${d.bill ? ` on bill ${text(d.bill)}` : ""}${typeof d.earned === "number" ? `, adding ${pointsText(d.earned)}` : ""}`,
   order_cancelled: (d) => `cancelled ${order(d)}`,
   staff_invited: "invited someone to the team",
   staff_joined: "joined the team",
