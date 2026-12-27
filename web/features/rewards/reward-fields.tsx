@@ -45,13 +45,12 @@ export function rewardProblems(form: FormData): RewardProblems {
 }
 
 /** Throws the first problem, so a reward that breaks a limit is never sent. */
-export function rewardParams(cafe: string, form: FormData, reward?: Reward) {
+export function rewardParams(cafe: string, form: FormData) {
   const wrong = Object.values(rewardProblems(form)).find(Boolean);
   if (wrong) throw new Error(wrong);
   return {
     c: cafe,
     op: "save",
-    target: reward?.id ?? null,
     item_name: field(form, "item"),
     serving: field(form, "size"),
     price: Number(form.get("cost")),

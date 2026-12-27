@@ -4,6 +4,7 @@ import { Client } from "pg";
 import { checkLocal } from "../../scripts/private.mjs";
 import { localCode } from "./mail";
 import { buyer } from "./buyer";
+import { loseReplies } from "./support/lost";
 
 const password = "LocalCafeDemo26!";
 
@@ -189,20 +190,6 @@ test("a lost reply never makes a second order, for a guest or for staff", async 
   const person = await buyer(true);
   const [table] = await fixtureRows("select token from public.dining_tables where organisation_id=$1 and active limit 1", [person.cafe]);
   const saved = () => fixtureRows("select o.id from public.orders o where o.organisation_id=$1 and o.customer_id=$2", [person.cafe, person.id]);
-
-  /** The server gets the request and saves it. The browser never hears back, the given number of times. */
-  async function loseReplies(target: Page, operation: string, times: number) {
-    const sent: string[] = [];
-    await target.route("**/api/cafe", async (route) => {
-      const body = route.request().postDataJSON() as { op: string; params: Record<string, unknown> };
-      if (body.op !== operation) return route.continue();
-      sent.push(JSON.stringify(body.params));
-      if (sent.length > times) return route.continue();
-      await route.fetch();
-      return route.abort("connectionreset");
-    });
-    return sent;
-  }
 
   const guest = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
   const portal = await guest.newPage();

@@ -11,15 +11,19 @@ import { HStack, Layout, LayoutContent, LayoutFooter, VStack } from "@astryxdesi
 import { useToast } from "@astryxdesign/core/Toast";
 import { useHydrated } from "@/components/auth/use-hydrated";
 import { meaningOf } from "@/lib/api";
+import { createAdd } from "@/lib/live";
 import moments from "./moments.module.css";
 
-const MAY_BE_SAVED = "No reply came back, so this may already be saved. Check the list before you try again.";
+const UNSURE = "No reply came back, so this may already be saved.";
+const LOOK = `${UNSURE} Check the list before you try again.`;
+/** True of every form here: a new record keeps one request id, and saving the same values twice changes nothing. */
+const AGAIN = `${UNSURE} Save it again to be sure. That will not make a second one.`;
 
 /** Waits for the server to answer again. A refresh without a connection reloads the whole page and loses what was typed. */
 async function reachable() {
   for (const pause of [0, 2000, 5000, 15000]) {
     await new Promise((done) => setTimeout(done, pause));
-    if (await fetch("/favicon.ico", { method: "HEAD", cache: "no-store" }).then(() => true, () => false)) return true;
+    if (await fetch("/icon.svg", { method: "HEAD", cache: "no-store" }).then(() => true, () => false)) return true;
   }
   return false;
 }
@@ -43,7 +47,7 @@ export function useSave() {
     if (done) showToast({ body: done.text, uniqueID: "saved" });
   }, [done, showToast]);
 
-  async function change(name: string, work: () => Promise<unknown>, text: string, after: (() => void) | undefined, failed: (reason: string) => void) {
+  async function change(name: string, work: () => Promise<unknown>, text: string, after: (() => void) | undefined, unsure: string, failed: (reason: string) => void) {
     if (saving || refreshing) return false;
     setKey(name);
     setSaving(true);
@@ -61,9 +65,13 @@ export function useSave() {
     } catch (failure) {
       const meaning = meaningOf(failure);
       if (meaning === "unknown") {
-        failed(MAY_BE_SAVED);
+        failed(unsure);
         void reachable().then((yes) => { if (yes) start(() => router.refresh()); });
-      } else if (failure instanceof Error && meaning !== "signed_out" && meaning !== "two_step") failed(failure.message);
+      } else if (failure instanceof Error && meaning !== "signed_out" && meaning !== "two_step") {
+        failed(failure.message);
+        // What was refused often clashes with a record that is not on this screen yet.
+        if (meaning === "refused") start(() => router.refresh());
+      }
       return false;
     } finally {
       setSaving(false);
@@ -73,9 +81,9 @@ export function useSave() {
   return {
     /** A change made straight from the page. A failure is shown over it, wherever the list is scrolled to. */
     run: (name: string, work: () => Promise<unknown>, text: string, after?: () => void) =>
-      change(name, work, text, after, (reason) => showToast({ type: "error", body: reason, uniqueID: "failed" })),
+      change(name, work, text, after, LOOK, (reason) => showToast({ type: "error", body: reason, uniqueID: "failed" })),
     /** A change made from a form. A failure stays with the form, in `error`. */
-    save: (work: () => Promise<unknown>, text: string, after?: () => void) => change("save", work, text, after, setError),
+    save: (work: () => Promise<unknown>, text: string, after?: () => void) => change("save", work, text, after, AGAIN, setError),
     busy: saving || refreshing ? key : "",
     /** True until the page can respond, and while a change is being saved. */
     locked: !hydrated || saving || refreshing,
@@ -90,9 +98,17 @@ export function useSave() {
 /** Which record the form is open for. The record stays while the form closes, so its content does not vanish. */
 export function useEditor<T>() {
   const [state, setState] = useState<{ record: T | null; isOpen: boolean; key: number }>({ record: null, isOpen: false, key: 0 });
+  const [add] = useState(() => createAdd());
   return {
     ...state,
-    open: (record: T | null) => setState((current) => ({ record, isOpen: true, key: current.key + 1 })),
+    /** Saves a new record. See `createAdd`. */
+    add,
+    open(record: T | null) {
+      if (record) add.drop();
+      // A new record that may already be saved opens again as it was left, so nobody types it a second time.
+      const resume = add.pending;
+      setState((current) => resume ? { ...current, isOpen: true } : { record, isOpen: true, key: current.key + 1 });
+    },
     close: () => setState((current) => ({ ...current, isOpen: false })),
   };
 }

@@ -3,6 +3,8 @@ export const refusals: Record<string, string> = {
   QUOTE_CHANGED: "The rules changed. Review the purchase again before saving.",
   DUPLICATE_RECEIPT: "This receipt has already been recorded. Check Transactions before continuing.",
   REQUEST_CONFLICT: "This submission was already used with different details.",
+  // Only a page opened before an update still sends a new record without its id.
+  "A submission ID is required.": "This page is out of date, and nothing was saved. Refresh it, then try again.",
   INSUFFICIENT_POINTS: "There are not enough available points.",
   MINIMUM_SPEND_NOT_MET: "The eligible subtotal is below the minimum spend.",
   APPROVAL_REQUIRED: "Customer approval is required for this reward.",

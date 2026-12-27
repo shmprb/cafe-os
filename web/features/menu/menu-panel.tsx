@@ -19,7 +19,7 @@ import { money } from "@/components/loyalty/format";
 import { step, useStepFocus } from "@/components/layout/step-focus";
 import { EditDialog, rupeeProblem, useEditor, useForm, useSave } from "@/features/owner/manage";
 import s from "@/features/owner/objects.module.css";
-import { call, type MenuItem } from "@/lib/api";
+import { call, callOnce, type MenuItem } from "@/lib/api";
 import { limit } from "@/lib/validation/typed";
 
 export function MenuPanel({ cafe, name, items }: { cafe: string; name: string; items: MenuItem[] }) {
@@ -34,7 +34,7 @@ export function MenuPanel({ cafe, name, items }: { cafe: string; name: string; i
   const paused = items.filter((item) => !item.active).length;
 
   function open(item: MenuItem | null) {
-    setError("");
+    if (item || !editor.add.pending) setError("");
     editor.open(item);
   }
 
@@ -78,9 +78,11 @@ export function MenuPanel({ cafe, name, items }: { cafe: string; name: string; i
           })}</div>
         </VStack>
       </div></div>}
-      <ItemForm key={editor.key} item={editor.record} groups={groups} isOpen={editor.isOpen} busy={busy} error={error} onClose={editor.close} save={(details) => void save(() => call<string>("cafe_menu_manage", {
-        c: cafe, op: "save", target: editor.record?.id ?? null, ...details,
-      }), editor.record ? "Menu item saved." : "Menu item added.", editor.close)} />
+      <ItemForm key={editor.key} item={editor.record} groups={groups} isOpen={editor.isOpen} busy={busy} error={error} onClose={editor.close} save={(details) => {
+        const change = (target: string) => call<string>("cafe_menu_manage", { c: cafe, op: "save", target, ...details });
+        const add = () => editor.add.save(details, (first, req) => callOnce<string>("cafe_menu_manage", { c: cafe, op: "save", ...first, req }), change);
+        void save(() => editor.record ? change(editor.record.id) : add(), editor.record ? "Menu item saved." : "Menu item added.", editor.close);
+      }} />
     </VStack>
   );
 }

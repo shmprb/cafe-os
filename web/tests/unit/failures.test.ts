@@ -122,3 +122,9 @@ test("an unknown outcome is settled by the same request, and a clear answer is n
   await assert.rejects(callOnce("cafe_order_place", {}, [0, 0]));
   assert.equal(asked, 1);
 });
+
+test("a page from before an update is told to refresh, not about ids", () => {
+  const told = explain({ code: "P0001", message: "A submission ID is required." });
+  assert.equal(told.status, 409);
+  assert.match(told.error, /Refresh/);
+});

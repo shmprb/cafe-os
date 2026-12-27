@@ -34,7 +34,7 @@ import { PageHeader, PageSection } from "@/components/layout/page";
 import { dateTime, money } from "@/components/loyalty/format";
 import { step, useStepFocus } from "@/components/layout/step-focus";
 import { call, meaningOf } from "@/lib/api";
-import { useRequestId } from "@/lib/live";
+import { newId } from "@/lib/live";
 import { cleanCode, limit, wholeNumber } from "@/lib/validation/typed";
 import { cardLook, LoyaltyCard, Share, Ticket, useProblems, Voucher, type Brand } from "./shared";
 import s from "@/features/portal/portal.module.css";
@@ -308,7 +308,8 @@ function Composer({
       : channel === "whatsapp"
         ? d.brand.wa_header
         : "";
-  const request = useRequestId();
+  // One id for this form, whatever is changed in it, so one form can never send two campaigns.
+  const [id] = useState(newId);
   const form = useId();
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -334,7 +335,7 @@ function Composer({
         ? new Date(starts.slice(0, 16) + ":00+05:30").toISOString()
         : null,
     };
-    await save("create", { id: request.of(details), ...details }, auto ? "Automation enabled." : "Campaign scheduled.");
+    await save("create", { id, ...details }, auto ? "Automation enabled." : "Campaign scheduled.");
   }
   const voucher = (
     <Voucher
@@ -699,6 +700,14 @@ function Senders({ b, name, save, busy, problem }: { b: Brand; name: string } & 
     </form>
   );
 }
+/** Whether the saved campaign is what was just sent. Without a start it began when it was saved. */
+function sameCampaign(kept: Campaign, sent: object) {
+  return Object.entries(sent).every(([name, value]) => {
+    const saved = kept[name as keyof Campaign] as unknown;
+    if (name === "starts") return value === null || new Date(value as string).getTime() === new Date(saved as string).getTime();
+    return typeof value === "string" ? value.trim() === saved : value === saved;
+  });
+}
 type Group = { key: string; label: string; total: number; sms: number; whatsapp: number };
 const groupColumns: TableColumn<Group>[] = [
   { key: "label", header: "Group", renderCell: (g) => <Text weight="semibold">{g.label}</Text> },
@@ -760,7 +769,14 @@ export function Marketing({ cafe, name }: { cafe: string; name: string }) {
       if (meaning === "signed_out" || meaning === "two_step") return false;
       // A campaign carries its own ID, so after a lost reply or a refused repeat the list shows whether it was saved.
       const now = meaning === "unknown" || action === "create" ? await send("read", {}).catch(() => null) : null;
-      if (now && action === "create" && now.campaigns.some((q) => "id" in payload && q.id === payload.id)) return saved(now);
+      const kept = action === "create" && now?.campaigns.find((q) => "id" in payload && q.id === payload.id);
+      if (now && kept) {
+        if (sameCampaign(kept, payload)) return saved(now);
+        set(now);
+        toggle(false);
+        fail(`“${kept.title}” was already saved on an earlier try, without your later changes. If they matter, pause it and create a new one.`);
+        return false;
+      }
       if (now) set(now);
       fail(e instanceof Error ? e.message : "Not saved. Try again.");
       return false;

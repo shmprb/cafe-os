@@ -13,7 +13,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { MediaTheme } from "@astryxdesign/core/theme";
 import { PageHeader } from "@/components/layout/page";
-import { call, type Outlet } from "@/lib/api";
+import { call, callOnce, type Outlet } from "@/lib/api";
 import { limit } from "@/lib/validation/typed";
 import { EditDialog, useEditor, useForm, useSave } from "./manage";
 import s from "./objects.module.css";
@@ -24,7 +24,7 @@ export function OutletPanel({ cafe, outlets }: { cafe: string; outlets: Outlet[]
   const { save, busy, locked, rowClass, error, setError } = useSave();
 
   function open(outlet: Outlet | null) {
-    setError("");
+    if (outlet || !editor.add.pending) setError("");
     editor.open(outlet);
   }
 
@@ -47,12 +47,11 @@ export function OutletPanel({ cafe, outlets }: { cafe: string; outlets: Outlet[]
           </div></li>)}
         </ul></MediaTheme>
       ) : <EmptyState headingLevel={2} title="No outlets yet" description="Add the first one to use checkout." />}
-      <OutletForm key={editor.key} outlet={editor.record} isLast={!outlets.some((outlet) => outlet.active && outlet.id !== editor.record?.id)} isOpen={editor.isOpen} busy={busy} error={error} onClose={editor.close} save={(details) => void save(() => call("cafe_manage_team", {
-        c: cafe,
-        op: editor.record ? "edit_outlet" : "add_outlet",
-        target: editor.record?.id ?? null,
-        ...details,
-      }), editor.record ? "Outlet saved." : "Outlet added.", editor.close)} />
+      <OutletForm key={editor.key} outlet={editor.record} isLast={!outlets.some((outlet) => outlet.active && outlet.id !== editor.record?.id)} isOpen={editor.isOpen} busy={busy} error={error} onClose={editor.close} save={(details) => {
+        const change = (target: string) => call<string>("cafe_manage_team", { c: cafe, op: "edit_outlet", target, ...details });
+        const add = () => editor.add.save(details, (first, req) => callOnce<string>("cafe_manage_team", { c: cafe, op: "add_outlet", ...first, req }), change);
+        void save(() => editor.record ? change(editor.record.id) : add(), editor.record ? "Outlet saved." : "Outlet added.", editor.close);
+      }} />
     </VStack>
   );
 }

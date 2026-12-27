@@ -152,3 +152,32 @@ export function useRequestId() {
   const [request] = useState(() => createRequestId());
   return request;
 }
+
+/**
+ * Adds one record, however often it is asked to. A try that got no clear answer is settled first, by sending that
+ * very request again. What the person changed since then is saved to the record it made, never to a second one.
+ */
+export function createAdd(make: () => string = newId) {
+  let open: { req: string; sent: unknown; id?: string; changed: boolean } | null = null;
+  return {
+    /** True while a try may have been saved without an answer. */
+    get pending() { return open !== null; },
+    /** Forgets that try, for when what it held is gone from the screen. */
+    drop() { open = null; },
+    async save<T extends object>(contents: T, add: (contents: T, req: string) => Promise<string>, change: (id: string, contents: T) => Promise<unknown>) {
+      const first = open ??= { req: make(), sent: contents, changed: false };
+      try {
+        first.id ??= await add(first.sent as T, first.req);
+      } catch (failure) {
+        // Only a clear no means that nothing was saved. The end of a sign-in says nothing about an earlier try.
+        if (meaningOf(failure) === "refused") open = null;
+        throw failure;
+      }
+      // A change may also have been saved without an answer, so from the first one on, what is wanted now is always sent.
+      first.changed ||= JSON.stringify(first.sent) !== JSON.stringify(contents);
+      if (first.changed) await change(first.id, contents);
+      open = null;
+      return first.id;
+    },
+  };
+}

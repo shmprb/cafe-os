@@ -30,12 +30,12 @@ export async function testTransactions(db,config,captureSnapshot){
  const w=await rpc(owner,'workspace'),o=w.outlets[0].id
  assert.equal(w.cafe.id,c)
  assert.equal(await rpc(owner,'open_workspace',[code,'Test café','A','unique',10]),c,'a repeat after a lost reply gives the same restaurant')
- const branch=await rpc(owner,'manage_team',[c,'add_outlet',null,null,'B','daily',true])
+ const branch=await rpc(owner,'manage_team',[c,'add_outlet',null,null,'B','daily',true,id()])
  const invite=await rpc(owner,'invite_staff',[c,branch,'staff@integration.test'])
  await rpc(staff,'accept_invite',[invite])
  const team=await rpc(owner,'team',[c])
  assert.equal(team.staff[0].id,employee)
- await rpc(owner,'reward',[c,'save',null,'Premium coffee','Regular',1000,30000])
+ await rpc(owner,'reward',[c,'save',null,'Premium coffee','Regular',1000,30000,id()])
  await rpc(owner,'reward',[c,'activate'])
  const {cafe,rewards}=await rpc(staff,'workspace')
  const phone='+919820011119'
@@ -69,13 +69,15 @@ export async function testTransactions(db,config,captureSnapshot){
  assert.equal((await rpc(owner,'export',[c,person.id])).phone,phone)
  await rpc(owner,'close_case',[c,caseId,'Verified in person'])
  await testReceipts(db,config,c,person.id)
- await testOrders(db,rpc,{c,outlet:branch,owner,staff,person:person.id,buyer:{client:buyer,second:async()=>{
-  const phone=new Client(config),{rows:[{claims}]}=await buyer.query("select current_setting('request.jwt.claims') claims")
-  await phone.connect()
-  await phone.query('set role authenticated')
-  await phone.query("select set_config('request.jwt.claims',$1,false)",[claims])
-  return phone
- }}})
+ // Another tab or phone of someone who is already signed in.
+ const second=client=>async()=>{
+  const twin=new Client(config),{rows:[{claims}]}=await client.query("select current_setting('request.jwt.claims') claims")
+  await twin.connect()
+  await twin.query('set role authenticated')
+  await twin.query("select set_config('request.jwt.claims',$1,false)",[claims])
+  return twin
+ }
+ await testOrders(db,rpc,{c,outlet:branch,owner:Object.assign(owner,{second:second(owner)}),staff,person:person.id,buyer:{client:buyer,second:second(buyer)}})
  let snapshot
  if(captureSnapshot){
   await rpc(buyer,'club',[c,'preferences',{sms:true,whatsapp:true,birthday:'02-29',anniversary:'10-20'}])

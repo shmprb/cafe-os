@@ -14,7 +14,8 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { call, meaningOf, type Workspace } from "@/lib/api";
+import { ApiError, call, callOnce, meaningOf, type Workspace } from "@/lib/api";
+import { createAdd } from "@/lib/live";
 import { cleanCode } from "@/lib/validation/typed";
 import { AuthCard } from "@/components/auth/frame";
 import { SubmitButton } from "@/components/auth/inputs";
@@ -44,6 +45,7 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
   const [finished, setFinished] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [reward] = useState(() => createAdd());
   const owner = Boolean(cafe) || inviteKind === "owner";
   const staff = !cafe && inviteKind === "staff";
   const choice = !owner && !staff;
@@ -88,7 +90,7 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
     setError("");
     try {
       if (staff) {
-        await call<string>("cafe_accept_invite", { p_code: invite(typedInvitation()) });
+        await callOnce<string>("cafe_accept_invite", { p_code: invite(typedInvitation()) });
         sessionStorage.removeItem("cafe-os:invite");
         setFinished(true);
         window.location.replace("/protected");
@@ -99,7 +101,7 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
         invite(typedInvitation());
         setStep(1);
       } else if (step === 1) {
-        const id = await call<string>("cafe_open_workspace", {
+        const id = await callOnce<string>("cafe_open_workspace", {
           code: invite(), cafe_name: name.value.trim(), outlet_name: outlet.value.trim(),
           mode: form.get("mode"), rate,
         });
@@ -107,16 +109,18 @@ export function Setup({ initial, kind }: { initial: Workspace; kind?: string }) 
         setCafe(id);
         setStep(2);
       } else if (step === 2 && cafe) {
-        await call<string>("cafe_reward", rewardParams(cafe, form));
+        await reward.save(rewardParams(cafe, form), (first, req) => callOnce<string>("cafe_reward", { ...first, req }),
+          (target, params) => call<string>("cafe_reward", { ...params, target }));
         setStep(3);
       } else if (cafe) {
-        await call<string>("cafe_reward", { c: cafe, op: "activate" });
+        await callOnce<string>("cafe_reward", { c: cafe, op: "activate" });
         setFinished(true);
         window.location.replace("/protected/owner");
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "This step was not saved. Try again.";
       if (meaningOf(err) === "two_step") window.location.replace("/auth/mfa?next=" + encodeURIComponent("/onboarding?kind=owner"));
+      else if (err instanceof ApiError && err.meaning === "unknown") setError("No reply came back, so this step may already be saved. Press the button again. It will not be done twice.");
       else setError(invitationFailureMessage(message));
     } finally {
       setBusy(false);

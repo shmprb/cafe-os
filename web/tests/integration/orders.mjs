@@ -3,8 +3,29 @@ import { randomUUID as id } from "node:crypto";
 
 // Two people act at the same moment. Each pair runs on separate connections, so only the database can settle it.
 export async function testOrders(db, rpc, { c, outlet, owner, staff, buyer, person }) {
-  const dish = await rpc(owner, "menu_manage", [c, "save", null, "Soup", "", "Food", 10000, true]);
-  const table = await rpc(owner, "manage_table", [c, "add", null, outlet, "Window"]);
+  // One owner presses save twice at the same moment, for each kind of thing that can be added.
+  const other = await owner.second();
+  const twice = async (name, values) => {
+    const sent = [...values, id()];
+    const [one, two] = await Promise.all([rpc(owner, name, sent), rpc(other, name, sent)]);
+    assert.equal(one, two, name);
+    return one;
+  };
+  let dish, table;
+  try {
+    for (let round = 0; round < 10; round++) dish = await twice("menu_manage", [c, "save", null, "Soup", "", "Food", 10000, true]);
+    table = await twice("manage_table", [c, "add", null, outlet, "Window"]);
+    await twice("reward", [c, "save", null, "Tea", "Regular", 900, 30000]);
+    await twice("manage_team", [c, "add_outlet", null, null, "Twice", "daily", true]);
+  } finally {
+    await other.end();
+  }
+  const { rows: [added] } = await db.query(`select
+    (select count(*)::int from public.menu_items where organisation_id=$1) dishes,
+    (select count(*)::int from public.dining_tables where organisation_id=$1) tables,
+    (select count(*)::int from public.loyalty_rewards w join public.loyalty_reward_versions v on v.id=w.current_version where w.organisation_id=$1 and v.item='Tea') teas,
+    (select count(*)::int from public.outlets where organisation_id=$1 and name='Twice') outlets`, [c]);
+  assert.deepEqual(added, { dishes: 10, tables: 1, teas: 1, outlets: 1 });
   const { token } = (await rpc(owner, "tables", [c])).find((t) => t.id === table);
   const basket = JSON.stringify([{ id: dish, quantity: 1 }]);
   const orders = async () => (await rpc(staff, "orders", [c, outlet])).filter((o) => o.status !== "cancelled");
@@ -67,5 +88,5 @@ export async function testOrders(db, rpc, { c, outlet, owner, staff, buyer, pers
     if (!state.active) await close(true);
     for (const o of await orders()) if (o.payment === "unpaid") await rpc(owner, "order_update", [o.id, "cancel", "Test"]);
   }
-  console.log("PASS repeated orders, shared ids, the open order limit, double payment and closing an outlet, each from two sessions");
+  console.log("PASS adding a dish, table, reward and outlet twice at once, repeated orders, shared ids, the open order limit, double payment and closing an outlet, each from two sessions");
 }

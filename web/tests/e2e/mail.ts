@@ -15,7 +15,8 @@ export async function localCode(email:string,subject:string){
   const detail=await fetch(inbox+"/api/v1/message/"+encodeURIComponent(mail.ID));
   if(!detail.ok)return false;
   const {HTML,Text}=await detail.json();
-  code=((HTML||Text) as string).match(/\b\d{6}\b/)?.[0]??"";
+  // Only what a person reads: a colour such as #111113 inside a tag is six digits too.
+  code=((HTML||Text) as string).replace(/<[^>]*>/g," ").match(/\b\d{6}\b/)?.[0]??"";
   if(code)used.add(mail.ID);
   return Boolean(code);
  }).toBe(true);

@@ -21,7 +21,7 @@ import { useHydrated } from "@/components/auth/use-hydrated";
 import { PageHeader, PageSection } from "@/components/layout/page";
 import { EditDialog, useEditor, useForm, useSave } from "@/features/owner/manage";
 import s from "@/features/owner/objects.module.css";
-import { call, type DiningTable, type Outlet } from "@/lib/api";
+import { call, callOnce, type DiningTable, type Outlet } from "@/lib/api";
 import { limit } from "@/lib/validation/typed";
 import { TableQr } from "./table-qr";
 import "./print.css";
@@ -60,7 +60,7 @@ export function TablePanel({ cafe, name, outlets, tables, origin }: { cafe: stri
   }
 
   function open(table: DiningTable | null) {
-    setError("");
+    if (table || !editor.add.pending) setError("");
     setCreated("");
     editor.open(table);
   }
@@ -101,10 +101,11 @@ export function TablePanel({ cafe, name, outlets, tables, origin }: { cafe: stri
           </ul>
         </PageSection>;
       })}
-      <TableForm key={"form" + editor.key} table={editor.record} outlets={active} isOpen={editor.isOpen} busy={busy} error={error} onClose={editor.close} save={(details) => void save(
+      <TableForm key={"form" + editor.key} table={editor.record} outlets={active} isOpen={editor.isOpen} isPlaced={editor.add.pending} busy={busy} error={error} onClose={editor.close} save={(details) => void save(
         async () => {
-          if (editor.record) return call<string>("cafe_manage_table", { c: cafe, op: "edit", target: editor.record.id, label: details.label });
-          const id = await call<string>("cafe_manage_table", { c: cafe, op: "add", ...details });
+          const change = (target: string) => call<string>("cafe_manage_table", { c: cafe, op: "edit", target, label: details.label });
+          if (editor.record) return change(editor.record.id);
+          const id = await editor.add.save(details, (first, req) => callOnce<string>("cafe_manage_table", { c: cafe, op: "add", ...first, req }), change);
           setCreated(id);
           return id;
         },
@@ -157,7 +158,7 @@ function QrDialog({ card, takesOrders, print, url, children }: { card: ReturnTyp
   );
 }
 
-function TableForm({ table, outlets, isOpen, busy, error, onClose, save }: { table: DiningTable | null; outlets: Outlet[]; isOpen: boolean; busy: string; error: string; onClose: () => void; save: (details: { outlet: string; label: string }) => void }) {
+function TableForm({ table, outlets, isOpen, isPlaced, busy, error, onClose, save }: { table: DiningTable | null; outlets: Outlet[]; isOpen: boolean; /** It may already stand at the outlet first chosen, and a table cannot move. */ isPlaced: boolean; busy: string; error: string; onClose: () => void; save: (details: { outlet: string; label: string }) => void }) {
   const { values, set, status, check } = useForm({ outlet: outlets[0]?.id ?? "", label: table?.label ?? "" }, {
     label: (value) => value.trim() ? undefined : "Enter a table name.",
   });
@@ -169,7 +170,7 @@ function TableForm({ table, outlets, isOpen, busy, error, onClose, save }: { tab
 
   return (
     <EditDialog title={table ? "Rename " + table.label : "Add a table"} save={table ? "Save name" : "Save table"} isOpen={isOpen} saving={busy === "save"} busy={Boolean(busy)} error={error} onSubmit={submit} onClose={onClose}>
-      {!table && <Selector label="Outlet" isRequired width="100%" value={values.outlet} options={outlets.map((outlet) => ({ value: outlet.id, label: outlet.name }))} onChange={(value) => value && set("outlet", value)} />}
+      {!table && <Selector label="Outlet" isRequired width="100%" isDisabled={isPlaced} disabledMessage="The first try may already be saved at this outlet." value={values.outlet} options={outlets.map((outlet) => ({ value: outlet.id, label: outlet.name }))} onChange={(value) => value && set("outlet", value)} />}
       <TextInput label="Table name" isRequired value={values.label} placeholder="Table 12 or Window seat" autoComplete="off" status={status("label")} onChange={(value) => set("label", limit(value, 30))} />
     </EditDialog>
   );

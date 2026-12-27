@@ -17,7 +17,7 @@ Maître uses [Astryx](https://github.com/meta/astryx), Meta's open source design
 ## Data and requests
 
 - Read anything that changes with `useLive` from `lib/live.ts`. It runs one check at a time, drops late answers, keeps the last good data on screen, rests while the page is hidden, slows down while checks fail and stops when access ends. Do not write a timer for this.
-- Send with `call` from `lib/api.ts`. It always ends. Anything that creates a record uses `callOnce` with an id from `useRequestId`, so a repeat after a lost reply cannot create a second record.
+- Send with `call` from `lib/api.ts`. It always ends. Anything that creates a record uses `callOnce` with a request id, so a repeat after a lost reply cannot create a second record. Orders, which nobody may change while their outcome is unknown, take the id from `useRequestId`. Forms that add something an owner can edit later use `editor.add.save`, which settles the first try and then saves what was changed since. The database refuses an add without an id.
 - Decide what to do from `meaningOf(failure)`, never from the words of an error. `unknown` means the change may have been saved: keep everything the person entered, say so, and only allow the same thing to be sent again.
 - The words for a refusal live in `lib/failures.ts`. No database wording reaches a screen.
 - When a sign-in ends or a second step is due, the notice in `components/auth/sign-in-notice.tsx` says it once for the whole app. Screens do not word it again.

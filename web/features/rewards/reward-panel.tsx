@@ -20,7 +20,7 @@ import { previewPoints } from "@/features/checkout/logic";
 import { Rolling } from "@/features/commerce/rolling";
 import { EditDialog, problem, report, useEditor, useSave } from "@/features/owner/manage";
 import s from "@/features/owner/objects.module.css";
-import { call, type Reward } from "@/lib/api";
+import { call, callOnce, type Reward } from "@/lib/api";
 import { RewardFields, rewardParams, rewardProblems, type RewardProblems } from "./reward-fields";
 import { foodPicture } from "./picture";
 
@@ -41,7 +41,7 @@ export function RewardPanel({ cafe, rewards, rate }: { cafe: string; rewards: Re
   const list = [...rewards].sort((a, b) => a.cost - b.cost);
 
   function open(reward: Reward | null) {
-    setError("");
+    if (reward || !editor.add.pending) setError("");
     setProblems({});
     editor.open(reward);
   }
@@ -50,8 +50,10 @@ export function RewardPanel({ cafe, rewards, rate }: { cafe: string; rewards: Re
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     if (!report(event.currentTarget, rewardProblems(form), setProblems)) return;
-    const params = rewardParams(cafe, form, editing ?? undefined);
-    void save(() => call("cafe_reward", params), editing ? "Reward saved." : "Reward added.", editor.close);
+    const params = rewardParams(cafe, form);
+    const change = (target: string) => call<string>("cafe_reward", { ...params, target });
+    const add = () => editor.add.save(params, (first, req) => callOnce<string>("cafe_reward", { ...first, req }), change);
+    void save(() => editing ? change(editing.id) : add(), editing ? "Reward saved." : "Reward added.", editor.close);
   }
 
   return (

@@ -52,7 +52,7 @@ insert into public.dining_tables(organisation_id,id,outlet_id,label,token) selec
 select ok(not has_function_privilege('anon','public.cafe_order_place(text,jsonb,text,uuid)','EXECUTE'),'guests cannot place table orders');
 select is(jsonb_array_length(public.cafe_menu(org)),3,'owner sees all menu items including paused items') from fixture;
 select is(jsonb_array_length(public.cafe_tables(org)),1,'owner sees the configured table') from fixture;
-select lives_ok(format('select public.cafe_manage_table(%L,%L,null,%L,%L)',org,'add',shop,'Table 2'),'owner adds a table') from fixture;
+select lives_ok(format('select public.cafe_manage_table(%L,%L,null,%L,%L,%L)',org,'add',shop,'Table 2',gen_random_uuid()),'owner adds a table') from fixture;
 select is(jsonb_array_length(public.cafe_tables(org)),2,'the new table appears in the owner list') from fixture;
 
 -- Staff access and context.

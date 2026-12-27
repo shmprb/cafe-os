@@ -224,7 +224,7 @@ drop table public.zz_new_customer_table;
 
 insert into cafe_private.customer_portal_invites(token_hash,organisation_id,customer_id,email,issuer) select sha256('x'),org,asha,'canary-invite@example.test',owner_id from f;
 insert into cafe_private.customer_consent_events(organisation_id,customer_id,actor,action) select org,asha,staff_id,'join' from f;
-select public.cafe_reward(org,'save',null,'Premium coffee','Regular',1000,30000) from f;
+select public.cafe_reward(org,'save',null,'Premium coffee','Regular',1000,30000,gen_random_uuid()) from f;
 insert into cafe_private.reward_requests(organisation_id,outlet_id,customer_id,creator,request_id,rule_id,reward_version,amount)
 select org,shop,asha,staff_id,gen_random_uuid(),g.rule_id,w.current_version,30000 from f join public.organisations g on g.id=f.org join public.loyalty_rewards w on w.organisation_id=f.org;
 select public.cafe_marketing(org,'brand','{"title":"Club","colour":"#224466","logo":"","review":"","reward":"Cookie"}') from f;
