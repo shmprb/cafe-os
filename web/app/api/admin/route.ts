@@ -1,55 +1,25 @@
-import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { whoIs } from "@/lib/supabase/who";
 import { adminOperation } from "@/lib/validation/admin";
+import { readJson } from "@/lib/request";
 import { founderSite } from "@/lib/site";
+
+const refused = { ORIGIN_REFUSED: "Request refused.", REQUEST_TOO_LARGE: "Request too large.", INVALID_REQUEST: "Check the required fields." };
 
 function reply(payload: unknown, status = 200) {
   return Response.json(payload, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-async function readBody(request: NextRequest) {
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let body = "",
-    bytes = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) return body + decoder.decode();
-    bytes += value.byteLength;
-    if (bytes > 8192) {
-      await reader.cancel();
-      return null;
-    }
-    body += decoder.decode(value, { stream: true });
-  }
-}
-
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   if (!founderSite()) return reply({ error: "Not found" }, 404);
-  const origin = request.headers.get("origin");
-  const expected = process.env.CAFE_ORIGIN || `${request.nextUrl.protocol}//${request.headers.get("host")}`;
-  if (
-    !origin ||
-    origin !== expected ||
-    request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json"
-  )
-    return reply({ error: "Request refused.", code: "ORIGIN_REFUSED" }, 403);
-  if (Number(request.headers.get("content-length")) > 8192)
-    return reply({ error: "Request too large.", code: "REQUEST_TOO_LARGE" }, 413);
-  const raw = await readBody(request).catch(() => "");
-  if (raw === null) return reply({ error: "Request too large.", code: "REQUEST_TOO_LARGE" }, 413);
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    return reply({ error: "Check the required fields.", code: "INVALID_REQUEST" }, 400);
-  }
-  const input = adminOperation(json);
+  const sent = await readJson(request, 8192);
+  if (!("body" in sent)) return reply({ error: refused[sent.code], code: sent.code }, sent.status);
+  const input = adminOperation(sent.body);
   if (!input) return reply({ error: "Check the required fields.", code: "INVALID_REQUEST" }, 400);
   const db = await createClient();
-  const { data: session } = await db.auth.getClaims();
-  if (!session?.claims) return reply({ error: "Sign in again.", code: "SESSION_ENDED" }, 401);
+  const who = await whoIs(db);
+  if (who === "unreachable") return reply({ error: "Unable to load the requested records.", code: "UNAVAILABLE" }, 503);
+  if (!who) return reply({ error: "Sign in again.", code: "SESSION_ENDED" }, 401);
   const { data, error } = await db.rpc(input.op, input.params);
   if (error) {
     if (error.message === "MFA_REQUIRED")

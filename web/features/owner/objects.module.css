@@ -1,0 +1,120 @@
+/* Each owner screen takes the shape of the thing it manages. Controls and type come from Astryx. */
+.menu, .shelf, .tables, .signs, .badges { margin: 0; padding: 0; list-style: none; }
+.menu li, .shelf li, .tables li, .signs li, .badges li { min-width: 0; }
+/* What people type may be one long word. Astryx sets its wrap rule on the text itself, so ours is set there too, and the text may shrink. */
+:is(.menu, .shelf, .tables, .signs, .badges) :global(.astryx-text) { min-width: 0; overflow-wrap: anywhere; }
+.controls button, .edit button { min-width: 44px; min-height: 44px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); }
+/* In every list the pencil ends the line with the name, and what changes the item's state comes below. */
+.head { display: flex; align-items: start; gap: var(--spacing-2); }
+.head > :first-child { flex: 1; min-width: 0; min-height: 44px; }
+/* The drawing in the pencil button, not its larger touch area, lines up with the edge. */
+.edit { margin-inline-end: calc((1rem - 44px) / 2); }
+
+/* The menu: a printed sheet lying on the counter. */
+.desk { padding: var(--spacing-8) var(--spacing-6); border-radius: var(--radius-container); background: var(--color-background-muted); }
+.sheet { max-width: 48rem; margin: 0 auto; padding: var(--spacing-10) var(--spacing-8); background: var(--color-background-surface); box-shadow: var(--shadow-med); }
+.sheet[data-spread="true"] { max-width: 76rem; }
+.sheet[data-spread="true"] .courses { columns: 2; column-gap: var(--spacing-12); }
+.courses > section + section { margin-top: var(--spacing-8); }
+.courses h2 { break-after: avoid; }
+/* A dish asks how wide its own line is: a menu in two columns has half the room of one. */
+.menu li { container-type: inline-size; break-inside: avoid; }
+.dish { display: grid; grid-template: "name leader price state edit" minmax(44px, auto) "about about about . ." auto / minmax(0, auto) minmax(var(--spacing-4), 1fr) max-content max-content max-content; align-items: center; gap: 0 var(--spacing-2); padding: var(--spacing-2) 0; reading-flow: grid-rows; }
+.name { grid-area: name; }
+.leader { grid-area: leader; border-bottom: 2px dotted var(--color-border-emphasized); transform: translateY(.3em); }
+.price { grid-area: price; white-space: nowrap; }
+.about { grid-area: about; }
+.dish .controls { grid-area: state; }
+.dish .edit { grid-area: edit; justify-self: end; }
+@container (max-width: 26rem) {
+  .dish { grid-template: "name edit" minmax(44px, auto) "about about" auto "price state" 44px / minmax(0, 1fr) max-content; }
+  .leader { display: none; }
+  .dish .edit { align-self: start; }
+}
+.struck { background: linear-gradient(currentColor, currentColor) 0 55% / 0 1px no-repeat; transition: background-size .5s var(--ease-standard); }
+[data-off="true"] > .dish .struck { background-size: 100% 1px; }
+
+/* Rewards: a dark shelf, cheapest first, with a marker on the rail under each. The name keeps equal space on both sides, so it stays over its marker. */
+.stage { padding: var(--spacing-6); border-radius: var(--radius-container); color: var(--color-text-primary); background: radial-gradient(70% 80% at 50% 10%, #303136, #0000), #0c0c0e; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); row-gap: var(--spacing-8); }
+.shelf li { display: grid; grid-template: "plate plate plate" 7.5rem "rail rail rail" auto ". points ." auto ". name edit" 1fr "state state state" auto / 44px minmax(0, 1fr) 44px; reading-flow: grid-rows; }
+.plate { grid-area: plate; position: relative; display: grid; place-items: end center; overflow: hidden; color: var(--color-text-secondary); transition: opacity .5s, filter .5s, transform .5s var(--ease-standard); }
+/* The pictures have clear space under the food, so each is lowered until it stands on the rail. */
+.plate img { position: absolute; bottom: 0; left: 50%; width: 13rem; height: 13rem; translate: -50% 30%; }
+.plate img[src*="dessert"] { width: 8rem; height: 8rem; translate: -50% 7%; }
+.plate svg { margin-bottom: var(--spacing-2); }
+.shelf li[data-off="true"] .plate { opacity: .4; filter: grayscale(1); transform: translateY(var(--spacing-2)) scale(.88); }
+.rail { grid-area: rail; position: relative; height: 2px; margin: var(--spacing-3) 0 var(--spacing-4); background: var(--color-border-emphasized); }
+.rail::after { content: ""; position: absolute; top: 50%; left: 50%; width: .75rem; height: .75rem; border-radius: 50%; translate: -50% -50%; background: var(--color-text-primary); box-shadow: 0 0 0 4px #0c0c0e; }
+.shelf li[data-off="true"] .rail::after { background: #0c0c0e; border: 2px solid var(--color-text-secondary); box-sizing: border-box; }
+.caption { grid-area: points; text-align: center; }
+.caption + .caption { grid-area: name; }
+.shelf .controls { display: contents; }
+.shelf .controls > * { grid-area: state; justify-self: center; margin-top: var(--spacing-3); }
+.shelf .controls > button { grid-area: edit; align-self: start; margin-top: calc((1.25rem - 44px) / 2); }
+
+/* Tables: a standing card on each. A paused table's card is laid down. */
+.tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--spacing-5); }
+.tables .controls { justify-content: space-between; }
+.tables li { display: grid; gap: var(--spacing-3); padding: var(--spacing-5); border-radius: var(--radius-container); background: radial-gradient(90% 80% at 40% 10%, var(--color-background-surface), #0000), var(--color-background-muted); perspective: 50rem; }
+.stand { justify-self: center; width: 10rem; padding: var(--spacing-3); border-radius: var(--radius-element); text-align: center; background: var(--color-background-surface); box-shadow: 0 1.5rem 1.5rem -1rem var(--color-shadow), var(--shadow-low); transform: rotateX(8deg); transform-origin: 50% 100%; transition: transform .7s var(--ease-standard), opacity .5s; }
+.tables li[data-off="true"] .stand { opacity: .55; transform: rotateX(62deg); }
+
+/* Outlets: the board over the door. An open outlet's board is lit. */
+.signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: var(--spacing-8) var(--spacing-6); padding-top: var(--spacing-6); }
+.board { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-6); height: 100%; min-height: 13rem; box-sizing: border-box; padding: var(--spacing-6); color: var(--color-text-primary); border-radius: var(--radius-element); background: radial-gradient(80% 90% at 50% 0%, #4a4b52, #0000), #0c0c0e; box-shadow: inset 0 0 0 1px #fff3, var(--shadow-med); }
+.board::before { content: ""; position: absolute; bottom: 100%; left: 18%; right: 18%; height: var(--spacing-6); border: solid var(--color-text-primary); border-width: 0 3px; filter: invert(1); }
+.board[data-off="true"] { background: #2b2c30; }
+
+/* Team: name badges on a clip. An invitation is a badge nobody wears yet. */
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--spacing-6) var(--spacing-5); padding-top: var(--spacing-3); }
+.badge { position: relative; display: flex; flex-direction: column; gap: var(--spacing-4); height: 100%; min-height: 9.5rem; box-sizing: border-box; padding: var(--spacing-8) var(--spacing-5) var(--spacing-3); border-radius: var(--radius-container); background: var(--color-background-surface); box-shadow: var(--shadow-med); }
+.badge::before { content: ""; position: absolute; top: var(--spacing-3); left: 50%; width: 3.5rem; height: .5rem; translate: -50%; border-radius: 99px; background: var(--color-background-muted); box-shadow: inset 0 0 0 1px var(--color-border-emphasized); }
+.badge::after { content: ""; position: absolute; top: calc(var(--spacing-3) * -1); left: 50%; width: 1.25rem; height: 1.9rem; translate: -50%; border-radius: 4px 4px 8px 8px; background: linear-gradient(90deg, #8b8c92, #fff 45%, #8b8c92); box-shadow: 0 1px 2px #0006; }
+.badge[data-invited="true"] { background: none; box-shadow: none; border: 2px dashed var(--color-border-emphasized); }
+.badge[data-invited="true"]::after { content: none; }
+.badge > :last-child { margin-top: auto; }
+
+/* Recovery: the lid is half up until the owner says what happened. */
+.case { display: grid; place-items: center; padding: var(--spacing-5); border-radius: var(--radius-container); color: var(--color-text-primary); background: radial-gradient(80% 90% at 50% 0%, #303136, #0000), #0c0c0e; }
+.lid { overflow: visible; }
+.lid circle, .lid path { transform-origin: 3px 23px; }
+.half :is(circle, path) { transform: rotate(-9deg); }
+.lifted :is(circle, path) { transform: translate(-2px, -4px) rotate(-22deg); }
+
+/* Activity: one line through the day. */
+.timeline { position: relative; padding-left: var(--spacing-8); }
+.timeline::before { content: ""; position: absolute; top: var(--spacing-4); bottom: var(--spacing-4); left: .4375rem; width: 2px; background: var(--color-border-emphasized); }
+.event { position: relative; }
+.event::before { content: ""; position: absolute; top: 1.1rem; left: calc(var(--spacing-8) * -1 + .125rem); width: .75rem; height: .75rem; box-sizing: border-box; border: 2px solid var(--color-text-primary); border-radius: 50%; background: var(--color-background-surface); }
+.event:has([aria-expanded="true"])::before { background: var(--color-text-primary); }
+
+/* The box these measure is the page beside the sidebar, never the window. */
+@container (max-width: 65rem) { .sheet[data-spread="true"] { max-width: 48rem; } .sheet[data-spread="true"] .courses { columns: auto; } }
+@container (max-width: 34rem) {
+  .desk { padding: var(--spacing-3); }
+  .sheet { padding: var(--spacing-8) var(--spacing-4); }
+  .stage { padding: var(--spacing-5) var(--spacing-3); }
+  /* One to a line: what it is at the left, and its name, pencil and controls beside it. */
+  .shelf, .tables { grid-template-columns: minmax(0, 1fr); }
+  .shelf li { grid-template: "plate points ." auto "plate name edit" auto "plate state state" 1fr "rail rail rail" auto / 7rem minmax(0, 1fr) 44px; column-gap: var(--spacing-3); }
+  .plate { min-height: 7rem; }
+  .plate img { width: 10rem; height: 10rem; }
+  .rail { margin: var(--spacing-3) 0 0; }
+  .rail::after { left: 3.5rem; }
+  .shelf .caption :global(.astryx-text) { text-align: start; }
+  .caption { text-align: start; }
+  .shelf .controls > :not(button) { justify-self: start; }
+  .tables li { grid-template-columns: minmax(5.5rem, 8rem) minmax(8rem, 1fr); column-gap: var(--spacing-4); padding: var(--spacing-4); }
+  .tables .head { align-self: end; }
+  .tables .controls { align-self: start; }
+  .stand { grid-row: span 2; width: 100%; padding: var(--spacing-2); box-sizing: border-box; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lifted :is(circle, path) { animation: open .9s var(--ease-standard) backwards; }
+  .closed :is(circle, path) { animation: open .5s var(--ease-standard) backwards; }
+}
+@keyframes open { from { transform: rotate(-9deg); } }
+@media (prefers-reduced-motion: reduce) { .struck, .plate, .stand { transition: none; } }

@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import { Page } from "@/components/layout/page";
 import { loadOwner } from "@/features/owner/access";
+import { LoadingPage } from "@/features/owner/states";
 import { OutletPanel } from "@/features/owner/outlet-panel";
 
 export const metadata = { title: "Outlets" };
@@ -9,11 +11,6 @@ async function Outlets() {
   return <OutletPanel cafe={cafe.id} outlets={outlets} />;
 }
 
-export default function Page() {
-  return (
-    <>
-      <header className="page-head"><div><h1 className="page-title">Outlets</h1><p className="page-subtitle">Manage where your café records loyalty checkouts.</p></div></header>
-      <Suspense fallback={<p className="loading" role="status">Loading outlets…</p>}><Outlets /></Suspense>
-    </>
-  );
+export default function OutletsPage() {
+  return <Page><Suspense fallback={<LoadingPage title="Outlets" label="Loading outlets" />}><Outlets /></Suspense></Page>;
 }

@@ -1,0 +1,19 @@
+/* The dark stage beside the sale. Controls, type and colour come from Astryx. */
+.stage {
+  overflow: clip; border-radius: var(--radius-container); color: var(--color-text-primary);
+  background: radial-gradient(75% 40% at 50% 30%, var(--color-background-gray), transparent), var(--color-background-body);
+}
+.pictures { position: relative; aspect-ratio: 4 / 3; }
+.pictures img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity var(--duration-medium-max) var(--ease-standard); }
+.pictures img + img, .stage[data-open="true"] img:first-child { opacity: 0; }
+.stage[data-open="true"] img + img { opacity: 1; }
+.text { position: relative; padding: var(--spacing-2) var(--spacing-5) var(--spacing-5); }
+
+/* On a phone the stage is one strip that stays at the foot of the screen, after the form. */
+.strip { position: sticky; bottom: var(--spacing-3); z-index: 1; }
+/* Below this width the workspace has a bar at the foot of the screen (components/layout/frame.module.css). */
+@media (max-width: 767px) { .strip { bottom: calc(4rem + env(safe-area-inset-bottom)); } }
+.strip .stage { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; }
+.strip .text { padding: var(--spacing-2) var(--spacing-4) var(--spacing-2) var(--spacing-2); }
+
+@media (prefers-reduced-motion: reduce) { .pictures img { transition: none; } }

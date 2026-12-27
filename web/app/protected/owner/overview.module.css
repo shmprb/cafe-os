@@ -1,0 +1,17 @@
+/* The band follows the width of the page (the nearest container, see page.module.css), not of the window. The figures come first, the dome joins where there is room. */
+.day { position: relative; isolation: isolate; overflow: clip; display: grid; align-items: center; padding: 0 var(--spacing-5); border-radius: var(--radius-container); color: var(--color-text-primary); background: radial-gradient(45% 90% at 82% 70%, #34353a, #0000), #0c0c0e; }
+/* Two by two. A figure never splits or runs under its neighbour: one too long to share a line takes the next line whole. */
+.day dl { display: flex; flex-wrap: wrap; gap: var(--spacing-4); margin: 0; padding: var(--spacing-5) 0; }
+.day dl > div { flex: 1 1 40%; min-width: max-content; }
+.day dd { margin: 0; font-size: clamp(2rem, 10.5cqi, 3.75rem); font-weight: 600; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.dome { display: none; position: relative; aspect-ratio: 4 / 3; margin: -1.5rem -1rem -.5rem 0; }
+.dome img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .6s; }
+.dome[data-open="false"] img:first-child, .dome[data-open="true"] img + img { opacity: 1; }
+/* From here each figure keeps more than 180px beside the dome, enough for six digits. */
+@container (min-width: 52rem) {
+  .day { grid-template-columns: minmax(0, 1fr) 21rem; gap: var(--spacing-6); min-height: 17rem; padding: 0 var(--spacing-8); }
+  .day dl { gap: var(--spacing-6) var(--spacing-8); padding: var(--spacing-6) 0; }
+  .day dd { font-size: clamp(2rem, 5.4cqi, 3.75rem); }
+  .dome { display: block; }
+}
+@media (prefers-reduced-motion: reduce) { .dome img { transition: none; } }

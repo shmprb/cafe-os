@@ -1,0 +1,11 @@
+/* A row that was just saved or switched: a silver wash that fades as the row comes to rest. */
+@media (prefers-reduced-motion: no-preference) {
+  .settled { animation: settle .9s var(--ease-standard); }
+  .assembling path { transform-box: fill-box; transform-origin: center; animation: assemble .35s var(--ease-standard) calc(var(--i) * .7s) backwards; }
+}
+
+@keyframes settle {
+  from { background-color: var(--color-background-muted); transform: translateY(calc(var(--spacing-2) * -1)); }
+  40% { background-color: var(--color-background-muted); transform: none; }
+}
+@keyframes assemble { from { transform: scale(0); } }

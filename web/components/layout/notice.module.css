@@ -1,0 +1,2 @@
+.notice { min-height: 100dvh; display: grid; place-items: center; padding: var(--spacing-6); color: var(--color-text-primary); background: radial-gradient(60% 46% at 50% 42%, #2b2c30, #0000), #0c0c0e; }
+.dome { color: #d5d6da; filter: drop-shadow(0 1.5rem 1.5rem #000); }

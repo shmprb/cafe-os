@@ -21,12 +21,12 @@ export async function seedLoyalty(customers,user,staff,local,fixture){
  const menu=await db.query("select 1 from public.menu_items where organisation_id=$1 limit 1",[ids[0]])
  if(!menu.rowCount){
  for(const [name,description,category,price] of [
-  ['Filter coffee','Fresh South Indian filter coffee','Drinks',8000],
-  ['Masala chai','Hot tea with ginger and cardamom','Drinks',6000],
+  ['Americano','Espresso with hot water','Drinks',8000],
+  ['Lemon iced tea','Black tea with lemon and ice','Drinks',6000],
   ['Cappuccino','Espresso with steamed milk','Drinks',18000],
   ['Cold coffee','Chilled coffee with milk','Drinks',16000],
   ['Veg sandwich','Grilled vegetable sandwich','Food',16000],
-  ['Masala dosa','Crisp dosa with potato filling','Food',18000],
+  ['Tomato pasta','Penne with tomato and basil','Food',18000],
   ['Chocolate brownie','Warm fudge brownie','Food',14000],
  ]) await db.query("insert into public.menu_items(organisation_id,name,description,category,price_paise) values($1,$2,$3,$4,$5)",[ids[0],name,description,category,price])
  }

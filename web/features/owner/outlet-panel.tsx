@@ -1,67 +1,76 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { Plus, Store } from "lucide-react";
-import { call, type Outlet } from "@/lib/api";
+import type { FormEvent } from "react";
+import { Pencil } from "lucide-react";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { Switch } from "@astryxdesign/core/Switch";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { MediaTheme } from "@astryxdesign/core/theme";
+import { PageHeader } from "@/components/layout/page";
+import { call, callOnce, type Outlet } from "@/lib/api";
+import { limit } from "@/lib/validation/typed";
+import { EditDialog, useEditor, useForm, useSave } from "./manage";
+import s from "./objects.module.css";
 import { ReceiptMode } from "./receipt-mode";
 
 export function OutletPanel({ cafe, outlets }: { cafe: string; outlets: Outlet[] }) {
-  const [editing, setEditing] = useState<Outlet | null>();
-  const [pending, setPending] = useState(false);
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
-  const router = useRouter();
+  const editor = useEditor<Outlet>();
+  const { save, busy, locked, rowClass, error, setError } = useSave();
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
-    const form = new FormData(event.currentTarget);
-    setPending(true);
-    setStatus("");
-    setError("");
-    try {
-      await call("cafe_manage_team", {
-        c: cafe,
-        op: editing ? "edit_outlet" : "add_outlet",
-        target: editing?.id ?? null,
-        outlet_name: String(form.get("outlet_name")).trim(),
-        mode: form.get("mode"),
-        enabled: form.get("state") !== "inactive",
-      });
-      setStatus(editing ? "Outlet updated." : "Outlet added.");
-      setEditing(undefined);
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save. Try again.");
-    } finally {
-      setPending(false);
-    }
+  function open(outlet: Outlet | null) {
+    if (outlet || !editor.add.pending) setError("");
+    editor.open(outlet);
   }
 
   return (
-    <div className="stack">
-      {status && <p className="notice" role="status">{status}</p>}
-      <div className="row justify-between"><span className="subtle">{outlets.filter((outlet) => outlet.active).length} active outlets</span><button className="button" disabled={pending} onClick={() => { setError(""); setEditing(null); }}><Plus size={17} />Add outlet</button></div>
-      {editing !== undefined && (
-        <form className="panel stack" key={editing?.id ?? "new"} onSubmit={save}>
-          <h2 className="panel-heading">{editing ? "Edit outlet" : "Add an outlet"}</h2>
-          <label className="field">Outlet name<input className="control" name="outlet_name" defaultValue={editing?.name} minLength={2} maxLength={100} required /></label>
-          <ReceiptMode value={editing?.numbering} />
-          {editing && <label className="field">Outlet status<select className="control" name="state" defaultValue={editing.active ? "active" : "inactive"}><option value="active">Active</option><option value="inactive">Inactive</option></select><small>Inactive outlets are unavailable at checkout.</small></label>}
-          {error && <p className="notice notice-error" role="alert">{error}</p>}
-          <div className="row"><button className="button" disabled={pending}>{pending ? "Saving…" : "Save outlet"}</button><button className="button-secondary" type="button" onClick={() => setEditing(undefined)} disabled={pending}>Cancel</button></div>
-        </form>
-      )}
-      <div className="form-grid">
-        {outlets.map((outlet) => (
-          <article className="panel stack" key={outlet.id}>
-            <div className="row justify-between"><Store size={23} className="text-primary" aria-hidden="true" /><span className={outlet.active ? "pill" : "pill pill-quiet"}>{outlet.active ? "Active" : "Inactive"}</span></div>
-            <div><h2 className="panel-heading">{outlet.name}</h2><p className="page-subtitle">{outlet.numbering === "daily" ? "Daily POS receipt numbering" : "Unique POS receipt numbers"}</p></div>
-            <button className="button-secondary justify-self-start" aria-label={"Edit " + outlet.name} type="button" disabled={pending} onClick={() => { setError(""); setEditing(outlet); }}>Edit outlet</button>
-          </article>
-        ))}
-      </div>
-    </div>
+    <VStack gap={8}>
+      <PageHeader title="Outlets">
+        <Button label="Add outlet" variant="primary" isDisabled={locked} onClick={() => open(null)} />
+      </PageHeader>
+      {outlets.length ? (
+        <MediaTheme mode="dark"><ul className={s.signs}>
+          {outlets.map((outlet) => <li key={outlet.id} className={rowClass(outlet.id)}><div className={s.board} data-off={!outlet.active}>
+            <Text as="p" type={outlet.name.length <= 24 ? "display-1" : "display-3"}>{outlet.name}</Text>
+            <HStack gap={3} vAlign="end" hAlign="between">
+              <VStack gap={2} hAlign="start">
+                {!outlet.active && <Badge label="Inactive" />}
+                <Text color="secondary">{outlet.numbering === "daily" ? "Receipt numbers restart each day" : "Every receipt number is unique"}</Text>
+              </VStack>
+              <div className={s.controls}><IconButton label={"Edit " + outlet.name} variant="ghost" icon={<Icon icon={Pencil} />} isDisabled={locked} onClick={() => open(outlet)} /></div>
+            </HStack>
+          </div></li>)}
+        </ul></MediaTheme>
+      ) : <EmptyState headingLevel={2} title="No outlets yet" description="Add the first one to use checkout." />}
+      <OutletForm key={editor.key} outlet={editor.record} isLast={!outlets.some((outlet) => outlet.active && outlet.id !== editor.record?.id)} isOpen={editor.isOpen} busy={busy} error={error} onClose={editor.close} save={(details) => {
+        const change = (target: string) => call<string>("cafe_manage_team", { c: cafe, op: "edit_outlet", target, ...details });
+        const add = () => editor.add.save(details, (first, req) => callOnce<string>("cafe_manage_team", { c: cafe, op: "add_outlet", ...first, req }), change);
+        void save(() => editor.record ? change(editor.record.id) : add(), editor.record ? "Outlet saved." : "Outlet added.", editor.close);
+      }} />
+    </VStack>
+  );
+}
+
+function OutletForm({ outlet, isLast, isOpen, busy, error, onClose, save }: { outlet: Outlet | null; isLast: boolean; isOpen: boolean; busy: string; error: string; onClose: () => void; save: (details: Record<string, unknown>) => void }) {
+  const { values, set, status, check } = useForm({ name: outlet?.name ?? "", active: outlet?.active ?? true }, {
+    name: (value) => value.trim().length < 2 ? "Enter a name of at least 2 characters." : undefined,
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (check(event.currentTarget)) save({ outlet_name: values.name.trim(), mode: new FormData(event.currentTarget).get("mode"), enabled: values.active });
+  }
+
+  return (
+    <EditDialog title={outlet ? "Edit " + outlet.name : "Add an outlet"} save="Save outlet" isOpen={isOpen} saving={busy === "save"} busy={Boolean(busy)} error={error} onSubmit={submit} onClose={onClose}>
+      <TextInput label="Outlet name" isRequired value={values.name} autoComplete="off" status={status("name")} onChange={(value) => set("name", limit(value, 100))} />
+      <ReceiptMode value={outlet?.numbering} />
+      {outlet && <Switch label="Active" description="Staff cannot use an inactive outlet at checkout." value={values.active} isDisabled={isLast && outlet.active} disabledMessage="Keep one active outlet." onChange={(value) => set("active", value)} />}
+    </EditDialog>
   );
 }

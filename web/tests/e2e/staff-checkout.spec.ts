@@ -3,11 +3,11 @@ import {test,expect,type Page} from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 async function login(page:Page,account:string,next=""){
 await page.goto(next ? '/auth/login?next='+encodeURIComponent(next) : '/auth/login',{waitUntil:'networkidle'})
-await expect(page.locator('form.auth-form')).toHaveAttribute('method',/post/i)
-await expect(page.getByRole('button',{name:'Login to your Motherboard account',exact:true})).toBeEnabled()
+await expect(page.locator('form')).toHaveAttribute('method',/post/i)
+await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeEnabled()
 await page.getByLabel("Email address").fill(account+"@cornercup.example.com")
 await page.locator("input[name=password]").fill("LocalCafeDemo26!")
-await page.getByRole('button',{name:'Login to your Motherboard account',exact:true}).click()
+await page.getByRole('button',{name:'Sign in',exact:true}).click()
 }
 test('guest, tablet lookup, stale selection, customer-only approval and outlet privacy',async({page,browser,baseURL})=>{
  const person=await buyer()
@@ -28,14 +28,13 @@ test('guest, tablet lookup, stale selection, customer-only approval and outlet p
  await page.getByRole('button',{name:'Find customer'}).click()
  await expect(page.getByText(person.name)).toBeVisible()
  await page.getByLabel(/Paid subtotal/).fill('300')
- await page.getByText('Redeem a free item',{exact:true}).click()
  await page.getByText('Premium coffee',{exact:false}).first().click()
  await page.screenshot({path:'.checks/'+person.account+'-bill.png',fullPage:true})
  const customerContext=await browser.newContext({baseURL,viewport:{width:390,height:844}})
  const customer=await customerContext.newPage()
  await login(customer,person.account,'/my')
  await expect(customer).toHaveURL(/\/my/,{timeout:90000})
- await expect(customer.getByText('Browse rewards')).toBeVisible()
+ await expect(customer.getByRole('link',{name:'See rewards'})).toBeVisible()
  await customer.screenshot({path:'.checks/'+person.account+'-portal.png',fullPage:true})
  await page.getByRole('button',{name:'Request customer approval'}).click()
  await expect(customer.getByRole('button',{name:'Decline'})).toBeVisible()
@@ -49,15 +48,14 @@ test('guest, tablet lookup, stale selection, customer-only approval and outlet p
    expect.soft(await client.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no overflow at '+width).toBeTruthy()
   }
  }
- await page.getByRole("button",{name:"Continue earn-only"}).click();
- await page.getByText("Redeem a free item",{exact:true}).click();
+ await page.getByRole("button",{name:"Continue without this reward"}).click();
  await page.getByText("Premium coffee").first().click();
  await page.getByRole("button",{name:"Request customer approval"}).click();
  await expect(customer.getByRole("button",{name:"Approve reward"})).toBeVisible();
  await page.reload();
  await expect(page.getByText(/pending approval|approval.*pending|awaiting|waiting for|requested|approval.*open/i).first()).toBeVisible();
  await customer.getByRole("button",{name:"Approve reward"}).click();
- await expect(customer.getByText(/Approved. Café staff/)).toBeVisible();
+ await expect(customer.getByText(/Approved. Staff can now/)).toBeVisible();
  const fresh=await page.context().newPage();
  await page.close();
  await fresh.goto("/protected/checkout");

@@ -1,16 +1,16 @@
-# Motherboard
+# Maître
 
 Founders use a [separate local website](docs/super-admin.md) at [founder.localhost:3341](http://founder.localhost:3341/). The customer and café team website does not serve the founder console or inbox.
 
 Open **Marketing** in the owner workspace for loyalty cards, feedback, Google review links, referral vouchers, QR codes, messaging channels, automated offers and results. Run `npm.cmd run marketing -- --watch` from web alongside the local site for scheduled offers. See [marketing setup](docs/marketing.md). External messages stay local in preview.
 
-Motherboard runs loyalty and table ordering alongside a café's POS. The owner sets up outlets, staff, menu items, table QR codes, earning and free food or coffee rewards. Signed-in customers can scan a table QR to order and pay at the counter. Staff can place orders for customers, manage the kitchen queue and record loyalty at the counter. Customers sign in with a verified email to see points and approve a reward. Owners review reversals, corrections and interrupted checkouts with an authenticator.
+Maître runs loyalty and table ordering alongside a café's POS. The owner sets up outlets, staff, menu items, table QR codes, earning and free food or coffee rewards. Signed-in customers can scan a table QR to order and pay at the counter. Staff can place orders for customers, manage the kitchen queue and record loyalty at the counter. Customers sign in with a verified email to see points and approve a reward. Owners review reversals, corrections and interrupted checkouts with an authenticator.
 
 The current release is for local rehearsal with fictional records. See [pilot readiness](docs/pilot-readiness.md) before any real-customer use.
 
 ## Start the local demo in Windows
 
-Open Docker Desktop. Use this private demo with fictional data only. It runs the database, sign-in, data service and local email inbox through Docker Compose. It uses a separate data volume from the original Supabase CLI project. It does not move your existing records.
+Install [Node.js](https://nodejs.org/) version 22, the version Maître is tested on, and open Docker Desktop. Use this private demo with fictional data only. It runs the database, sign-in, data service and local email inbox through Docker Compose. It uses a separate data volume from the original Supabase CLI project. It does not move your existing records.
 
 If an older project is running, stop it first or choose unused ports in `web/supabase/config.jsonc` for api, db and local_smtp. Use a unique project_id for a second copy. Preserve any previous `web/.env.local` outside the repository before first setup. The launcher refuses to overwrite settings from another project.
 
@@ -24,9 +24,9 @@ npm.cmd run demo:seed
 npm.cmd run dev -- --hostname 127.0.0.1
 ```
 
-Startup checks the published addresses, applies outstanding database updates and creates the public app settings in `.env.local`. Keep the separate, ignored `.env.<project>-private.local` file private and together with its local volume. Losing it prevents reuse of that volume. The sample loader can be run again after interruption. It preserves existing users and sales. See [private setup checks](docs/pilot-readiness.md#check-the-local-environment) if startup fails.
+Startup checks the published addresses, applies outstanding database updates and creates the public app settings in `.env.local`. Keep the separate, ignored `.env.<project>-private.local` file private and together with its local volume. Losing it prevents reuse of that volume. The sample loader can be run again after interruption. It preserves existing users and sales. `npm.cmd run local:check` tells you if the database is missing an update or no longer matches this copy of the project. See [private setup checks](docs/pilot-readiness.md#check-the-local-environment) if startup fails.
 
-Open [Motherboard](http://127.0.0.1:3000/auth/login). Use the fictional team password `LocalCafeDemo26!`. An owner sets up a two-step authenticator the first time. Choose **Customer sign in**, enter the customer email and read the six-digit code from the [local mail inbox](http://127.0.0.1:54324).
+Open [Maître](http://127.0.0.1:3000/auth/login). Use the fictional team password `LocalCafeDemo26!`. An owner sets up a two-step authenticator the first time. Choose **Customer sign in**, enter the customer email and read the six-digit code from the [local mail inbox](http://127.0.0.1:54324).
 
 | Email | Role |
 |---|---|
@@ -48,15 +48,15 @@ Customers must be signed in and linked to the café to order from a table QR. Th
 
 From a staff login, open **Orders** to find or register the customer, choose a table or counter/takeaway, add menu items and send the order. Staff can move an order through **Received → Preparing → Ready → Served**, cancel an unpaid order with a reason, and mark payment received at the counter.
 
-When an order is marked paid, Motherboard records a loyalty sale for the order total at the current earning rate, so the points become pending until the next day in India. Paid orders cannot be cancelled in the orders queue; handle payment or refund corrections in the café's POS and loyalty reversal flow. Table ordering does not take online payments.
+When an order is marked paid, Maître records a loyalty sale for the order total at the current earning rate, so the points become pending until the next day in India. Paid orders cannot be cancelled in the orders queue; handle payment or refund corrections in the café's POS and loyalty reversal flow. Table ordering does not take online payments.
 
 ### Invite an owner
 
-From the web directory, run `npm.cmd run pilot:invite -- new.owner@example.com` on the local fictional stack. Treat the returned 48-hour code as private. Open **Sign up**, enter a fictional full name, invited email, mobile number and password, then select **Sign up today for free**. Choose Café owner and paste the invitation code on the next screen and select **Create account**. Enter the separate six-digit code from the local inbox. The owner chooses the café and outlet, confirms the rate, sets a reward and enables checkout.
+From the web directory, run `npm.cmd run pilot:invite -- new.owner@example.com` on the local fictional stack. Treat the returned 48-hour code as private. On the team sign-in page choose **Create your account**, enter a fictional full name, invited email, mobile number and password, then select **Continue**. Under **Invitation type** choose **Owner**, paste the invitation code and select **Create account**. Enter the separate six-digit code from the local inbox and select **Verify email code**. The owner chooses the café and outlet, confirms the rate, sets a reward and enables checkout.
 
 ### Run the checks
 
-From the repository root, run `node checks/gate.mjs` with Docker Desktop running. The gate creates and removes its own fictional project for the clean setup and restart checks. It checks lint, security, types, a separate production build, unit and database tests, and locked acceptance cases. From the `web` directory, run the individual checks below for targeted verification.
+From the repository root, run `node checks/gate.mjs` with Docker Desktop running. The gate creates and removes its own fictional project for the clean setup and restart checks. It checks lint, security, the button names in these guides, types, a separate production build, unit and database tests, and locked acceptance cases. It does not run the browser tests, and its last message says so. Run those separately before a release, as described below. From the `web` directory, run the individual checks below for targeted verification.
 
 ```powershell
 npm.cmd run lint

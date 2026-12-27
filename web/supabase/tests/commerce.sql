@@ -1,6 +1,6 @@
 begin;
 set local search_path = public, extensions;
-select plan(81);
+select plan(85);
 
 create temporary table fixture as
 select gen_random_uuid() as owner_id, gen_random_uuid() as owner_session,
@@ -336,6 +336,21 @@ select public.cafe_business_profile_save(
   '+919000000001', ' 00aaaaa0000a1z0 ', '12 Fiction Lane');
 select is((select count(*) from cafe_commerce.business_reviews where organisation_id = (select org from fixture)), 0::bigint,
   'saving changed business details clears the stale manual business review') from fixture; -- 81
+
+-- The founder's note reaches the owner only while the details need changes.
+select pg_temp.sign_as(founder_id, founder_session, 'aal2') from fixture;
+select public.cafe_founder_business_review((select org from fixture), 'needs_changes', 'Use the name on the registration certificate.');
+select pg_temp.sign_as(owner_id, owner_session, 'aal2') from fixture;
+select is(public.cafe_owner_subscription((select org from fixture)) -> 'review',
+  '{"status":"needs_changes","notes":"Use the name on the registration certificate."}'::jsonb,
+  'the owner sees what the founder asked them to change, and not who wrote it') from fixture; -- 82
+select pg_temp.sign_as(founder_id, founder_session, 'aal2') from fixture;
+select public.cafe_founder_business_review((select org from fixture), 'reviewed', 'Founder only.');
+select is((select b -> 'review' ->> 'notes' from jsonb_array_elements(public.cafe_founder_crm() -> 'businesses') b
+  where b ->> 'id' = (select org::text from fixture)), 'Founder only.', 'the founder still reads every note') from fixture; -- 83
+select pg_temp.sign_as(owner_id, owner_session, 'aal2') from fixture;
+select is(public.cafe_owner_subscription((select org from fixture)) -> 'review' ->> 'status', 'reviewed', 'the owner sees the review result') from fixture; -- 84
+select is(public.cafe_owner_subscription((select org from fixture)) -> 'review' ->> 'notes', null, 'a note on any other result is not sent to the owner') from fixture; -- 85
 
 select * from finish();
 rollback;

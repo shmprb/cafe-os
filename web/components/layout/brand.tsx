@@ -1,11 +1,17 @@
-export function Brand() {
+import { HStack } from "@astryxdesign/core/Layout";
+import { Text } from "@astryxdesign/core/Text";
+
+// The circumflex over the î, drawn as a serving dome.
+export function Dome({ size = 24, className }: { size?: number; className?: string }) {
   return (
-    <span className="brand">
-      <svg className="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
-        <rect width="48" height="48" rx="13" fill="#14676b" />
-        <path d="M13 21h19v5a8 8 0 0 1-8 8h-3a8 8 0 0 1-8-8v-5Zm19 1h2.5a3.5 3.5 0 1 1 0 7h-3M13 37h20M20 16c-3-3 3-4 0-7m6 7c-3-3 3-4 0-7" stroke="#fff8e9" strokeWidth="2.3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      Motherboard
-    </span>
+    <svg className={className} width={size} height={size} viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+      <circle cx="16" cy="6.5" r="3" />
+      <path d="M3 23a13 13 0 0 1 26 0Z" />
+      <rect x="1" y="25" width="30" height="3" rx="1.5" />
+    </svg>
   );
+}
+
+export function Brand() {
+  return <HStack as="span" gap={2} vAlign="center"><Dome /><Text type="large" weight="semibold">Maître</Text></HStack>;
 }

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
-import { createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { Client } from "pg";
 import ts from "typescript";
@@ -131,9 +131,53 @@ export function checkLocal() {
     throw Error("Wrong public key for this project.");
   return { ...s, container: ids[services.findIndex(([name]) => name === "db")] };
 }
+/** Every database update in this copy of the project, with a fingerprint of its text. Windows and Linux end lines differently, so that does not count as a change. */
+function updateFiles() {
+  return readdirSync("supabase/migrations")
+    .filter((name) => name.endsWith(".sql"))
+    .sort()
+    .map((name) => {
+      const sql = readFileSync("supabase/migrations/" + name, "utf8");
+      return { name, sql, checksum: createHash("sha256").update(sql.replace(/\r\n?/g, "\n")).digest("hex") };
+    });
+}
+/** How the database differs from the update files, in plain words. A row from before fingerprints were kept has none, which is unknown, not changed. */
+export function updateProblems(files, applied) {
+  const had = new Map(applied.map(({ name, checksum }) => [name, checksum]));
+  const here = new Set(files.map(({ name }) => name));
+  return [
+    ["Not in the database yet. Run npm run local:start to add them", files.filter(({ name }) => !had.has(name))],
+    [
+      "Changed after the database took them, so it still has the earlier text. Put the file back and make the change in a new file",
+      files.filter(({ name, checksum }) => had.get(name) && had.get(name) !== checksum),
+    ],
+    [
+      "In the database but not in this copy of the project. Update this copy, or use the project the database belongs to",
+      applied.filter(({ name }) => !here.has(name)),
+    ],
+  ].flatMap(([problem, updates]) => (updates.length ? [problem + ":\n" + updates.map(({ name }) => "  " + name).join("\n")] : []));
+}
+async function withDatabase(local, work) {
+  const db = new Client({ ...local.database, database: "postgres" });
+  await db.connect();
+  try {
+    return await work(db);
+  } finally {
+    await db.end();
+  }
+}
+async function checkUpdates(db) {
+  const kept = (await db.query("select to_regclass('cafe_install.applied') is not null as kept")).rows[0].kept;
+  return updateProblems(updateFiles(), kept ? (await db.query("select * from cafe_install.applied order by name")).rows : []);
+}
 export async function manageLocal(action) {
   if (action === "stop") return compose("stop");
-  if (action === "check") return checkLocal();
+  if (action === "check") {
+    const checked = checkLocal();
+    const problems = await withDatabase(checked, checkUpdates);
+    if (problems.length) throw Error("The database does not match this copy of the project.\n" + problems.join("\n"));
+    return checked;
+  }
   if (existsSync(".env.local") && !existsSync(keyFile))
     throw Error("Preserve and move the previous .env.local before starting this separate project.");
   if (!existsSync(keyFile)) {
@@ -183,25 +227,27 @@ export async function manageLocal(action) {
       if (i > 60) throw Error("Local sign-in or data service did not start.");
       await wait(1000);
     }
-    const db = new Client({ ...s.database, database: "postgres" });
-    await db.connect();
-    try {
+    const problems = await withDatabase(s, async (db) => {
       await db.query(
-        "create schema if not exists cafe_install; create table if not exists cafe_install.applied(name text primary key)",
+        "create schema if not exists cafe_install; create table if not exists cafe_install.applied(name text primary key); alter table cafe_install.applied add column if not exists checksum text",
       );
-      for (const name of readdirSync("supabase/migrations")
-        .filter((n) => n.endsWith(".sql"))
-        .sort()) {
-        if ((await db.query("select 1 from cafe_install.applied where name=$1", [name])).rowCount) continue;
-        await db.query("begin");
-        await db.query(readFileSync("supabase/migrations/" + name, "utf8"));
-        await db.query("insert into cafe_install.applied values($1)", [name]);
-        await db.query("commit");
+      for (const { name, sql, checksum } of updateFiles()) {
+        const known = "update cafe_install.applied set checksum=coalesce(checksum,$2) where name=$1";
+        if ((await db.query(known, [name, checksum])).rowCount) continue;
+        try {
+          await db.query("begin");
+          await db.query(sql);
+          await db.query("insert into cafe_install.applied(name,checksum) values($1,$2)", [name, checksum]);
+          await db.query("commit");
+        } catch (error) {
+          throw Error("The database update " + name + " failed: " + error.message, { cause: error });
+        }
       }
       await db.query("notify pgrst,'reload schema'");
-    } finally {
-      await db.end();
-    }
+      return checkUpdates(db);
+    });
+    // The services run and the records are safe, so this is said without stopping them.
+    if (problems.length) console.warn("The database does not match this copy of the project.\n" + problems.join("\n"));
     const appFile = ".env.local";
     if (!existsSync(appFile))
       writeFileSync(

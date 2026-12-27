@@ -69,7 +69,7 @@ select is(count(*)::int,1,'external delivery is preview only') from cafe_private
 select is(cafe_marketing(org,'redeem',jsonb_build_object('code',code))->>'redeemed','Tea','one use voucher') from cafe_private.deliveries where status='portal';
 select throws_ok(format('select cafe_marketing(%L,''redeem'',%L)',org,jsonb_build_object('code',code)),'P0001','Check the voucher. It may already be used or cancelled.','replay refused') from cafe_private.deliveries where status='portal';
 select pg_temp.sign_as(buyer,buyer_session,'aal1') from fixture;
-update fixture set order1=cafe_order_place(token,jsonb_build_array(jsonb_build_object('id',coffee,'quantity',1)),'');
+update fixture set order1=cafe_order_place(token,jsonb_build_array(jsonb_build_object('id',coffee,'quantity',1)),'',gen_random_uuid());
 select pg_temp.sign_as(staff_id,staff_session,'aal1') from fixture;
 update fixture set order1=cafe_order_update((order1->>'id')::uuid,'mark_paid');
 insert into public.customers(organisation_id,id,registration_outlet_id,display_name) select org,outsider,shop,'Friend' from fixture;
@@ -78,7 +78,7 @@ insert into cafe_private.customer_contacts select org,outsider,'+919000000089' f
 insert into cafe_private.customer_portal_links(organisation_id,customer_id,user_id) select org,outsider,outsider from fixture;
 select pg_temp.sign_as(outsider,outsider_session,'aal1') from fixture;
 select is(cafe_club(f.org,'refer',jsonb_build_object('invite',m.invite))->>'joined','true','new friend accepts') from fixture f join cafe_private.members m on m.person=f.customer;
-update fixture set order2=cafe_order_place(token,jsonb_build_array(jsonb_build_object('id',coffee,'quantity',1)),'');
+update fixture set order2=cafe_order_place(token,jsonb_build_array(jsonb_build_object('id',coffee,'quantity',1)),'',gen_random_uuid());
 select pg_temp.sign_as(staff_id,staff_session,'aal1') from fixture;
 update fixture set order2=cafe_order_update((order2->>'id')::uuid,'mark_paid');
 select is(count(*)::int,2,'two referral vouchers') from cafe_private.deliveries where source is not null;
@@ -104,7 +104,7 @@ select pg_temp.sign_as(owner_id,owner_session,'aal2') from fixture;
 -- An entirely unused pair may be replaced once. Any use blocks a second pair.
 select is(cafe_marketing(org)->'referralReviews','[]'::jsonb,'no review for an unused pair') from fixture;
 select pg_temp.sign_as(outsider,outsider_session,'aal1') from fixture;
-update fixture set order2=cafe_order_place(token,jsonb_build_array(jsonb_build_object('id',coffee,'quantity',1)),'');
+update fixture set order2=cafe_order_place(token,jsonb_build_array(jsonb_build_object('id',coffee,'quantity',1)),'',gen_random_uuid());
 select pg_temp.sign_as(staff_id,staff_session,'aal1') from fixture;
 update fixture set order2=cafe_order_update((order2->>'id')::uuid,'mark_paid');
 select pg_temp.sign_as(owner_id,owner_session,'aal2') from fixture;
@@ -123,7 +123,7 @@ select is(d.used,s.used,'redemption history preserved') from supplied s join caf
 select is(count(*)::int,1,'unused counterpart cancelled') from supplied s join cafe_private.deliveries d using(source) where d.status='cancelled';
 select throws_ok(format('select cafe_marketing(%L,''redeem'',%L)',org,jsonb_build_object('code',code)),'P0001','Check the voucher. It may already be used or cancelled.','used voucher stays blocked') from supplied;
 select pg_temp.sign_as(outsider,outsider_session,'aal1') from fixture;
-update fixture set order2=cafe_order_place(token,jsonb_build_array(jsonb_build_object('id',coffee,'quantity',1)),'');
+update fixture set order2=cafe_order_place(token,jsonb_build_array(jsonb_build_object('id',coffee,'quantity',1)),'',gen_random_uuid());
 select pg_temp.sign_as(staff_id,staff_session,'aal1') from fixture;
 update fixture set order2=cafe_order_update((order2->>'id')::uuid,'mark_paid');
 select is(count(*)::int,4,'later purchase cannot issue another pair') from cafe_private.deliveries where source is not null;

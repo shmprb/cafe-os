@@ -1,7 +1,8 @@
 import { Suspense } from "react";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { CredentialForm } from "@/components/auth/credential-form";
 
-export const metadata = { title: "Sign up", };
+export const metadata = { title: "Create your account" };
 
 async function Join({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
   const { kind } = await searchParams;
@@ -9,5 +10,5 @@ async function Join({ searchParams }: { searchParams: Promise<{ kind?: string }>
 }
 
 export default function Page({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
-  return <Suspense fallback={<p role="status">Loading account setup…</p>}><Join searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<Spinner label="Opening sign-up…" />}><Join searchParams={searchParams} /></Suspense>;
 }

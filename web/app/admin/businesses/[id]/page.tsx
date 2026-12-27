@@ -1,206 +1,115 @@
 import { Suspense } from "react";
-import Link from "next/link";
-import { ArrowLeft, Building2, ArrowUpRight } from "lucide-react";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
+import { Grid } from "@astryxdesign/core/Grid";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Text } from "@astryxdesign/core/Text";
+import { Page, PageHeader, PageSection } from "@/components/layout/page";
 import { createFounderClient as createClient } from "@/lib/supabase/founder";
 import { businessId } from "@/lib/validation/admin";
-import {
-  ActivityList,
-  AdminError,
-  Badge,
-  dateLabel,
-  timeLabel,
-  formatCount,
-  moneyLabel,
-  reviewLabel,
-} from "@/features/admin/ui";
+import { PurchaseTable } from "@/features/admin/tables";
+import { ActivityList, Detail, LoadError, Review, dateLabel, formatCount, moneyLabel, timeLabel, words } from "@/features/admin/ui";
 import type { BusinessDetail } from "@/features/admin/types";
 
-export const metadata = { title: "Business profile" };
+export const metadata = { title: "Business record" };
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Frame({ title, description, status, children }: { title: string; description?: string; status?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="admin-field">
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
+    <VStack gap={8}>
+      <VStack gap={3} hAlign="start">
+        <Link hasUnderline href="/admin/businesses">All businesses</Link>
+        <PageHeader title={title} description={description}>{status}</PageHeader>
+      </VStack>
+      {children}
+    </VStack>
   );
 }
 
+const missing = <Frame title="Business not found" description="No business has this ID. Check the link, or search by name in Businesses." />;
+const label = { width: "min(200px, 40%)" };
+
 async function Profile({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!businessId(id))
-    return (
-      <main className="admin-content">
-        <Link className="admin-text-link" href="/admin/businesses">
-          Back to businesses
-        </Link>
-        <h1>Business not found</h1>
-      </main>
-    );
+  if (!businessId(id)) return missing;
   const db = await createClient();
   const { data, error } = await db.rpc("cafe_admin_business_detail", { p_business: id });
-  if (error || !data)
-    return (
-      <main className="admin-content">
-        <Link className="admin-text-link" href="/admin/businesses">
-          Back to businesses
-        </Link>
-        <h1>{error ? "Business profile" : "Business not found"}</h1>
-        {error && <AdminError />}
-      </main>
-    );
+  if (error) return <Frame title="Business record"><LoadError title="This record did not load. Refresh the page to try again." /></Frame>;
+  if (!data) return missing;
   const b = data as BusinessDetail;
-  const profile = b.profile;
-  const review = profile ? (b.review?.status ?? "pending") : "unsubmitted";
+  const { profile, review, subscription: plan } = b;
   return (
-    <main className="admin-content">
-      <Link className="admin-back" href="/admin/businesses" prefetch={false}>
-        <ArrowLeft size={17} aria-hidden="true" /> Businesses
-      </Link>
-      <header className="admin-page-heading">
-        <div className="admin-profile-heading">
-          <span className="admin-profile-icon">
-            <Building2 size={26} aria-hidden="true" />
-          </span>
-          <div>
-            <h1>{b.name}</h1>
-            <p>
-              Registered {dateLabel(b.created_at)} · Updated view {timeLabel(b.as_of)} IST
-            </p>
-          </div>
-        </div>
-        <Badge tone={b.active ? "good" : "neutral"}>{b.active ? "Active" : "Inactive"}</Badge>
-      </header>
-      <div className="admin-profile-kpis">
-        <section className="admin-card">
-          <span>Outlets</span>
-          <strong>{formatCount(b.outlet_count)}</strong>
-        </section>
-        <section className="admin-card">
-          <span>Active staff</span>
-          <strong>{formatCount(b.staff_count)}</strong>
-        </section>
-        <section className="admin-card">
-          <span>Active loyalty memberships</span>
-          <strong>{formatCount(b.loyalty_customers)}</strong>
-        </section>
-      </div>
-      <div className="admin-detail-grid">
-        <section className="admin-card">
-          <div className="admin-card-head">
-            <h2>Business details</h2>
-            <Badge tone={review === "reviewed" ? "good" : "neutral"}>{reviewLabel(review)}</Badge>
-          </div>
-          <dl className="admin-fields">
-            <Field label="Business ID">
-              <span className="admin-id">{b.id}</span>
-            </Field>
-            <Field label="Trading name">{b.name}</Field>
-            <Field label="Legal name">{profile?.legal_name || "Not submitted"}</Field>
-            <Field label="Contact email">{profile?.contact_email || "Not submitted"}</Field>
-            <Field label="Contact phone">{profile?.contact_phone || "Not submitted"}</Field>
-            <Field label="Registered address">{profile?.address || "Not submitted"}</Field>
-            <Field label="GSTIN">
-              {profile?.gstin ? (
-                <>
-                  {profile.gstin}
-                  <small>Format checked only. Government verification is unavailable.</small>
-                </>
-              ) : (
-                "Not supplied"
-              )}
-            </Field>
-            <Field label="Authorized owner contacts">
-              {b.owner_contacts.length ? b.owner_contacts.join(", ") : "None recorded"}
-            </Field>
-            <Field label="Manual review note">{b.review?.notes || "No review note"}</Field>
-          </dl>
-          {b.active && profile && (
-            <Link className="admin-text-link" href="/founder" prefetch={false}>
-              Manage manual review in Founder CRM <ArrowUpRight size={15} aria-hidden="true" />
-            </Link>
-          )}
-        </section>
-        <section className="admin-card">
-          <div className="admin-card-head">
-            <h2>Subscription</h2>
-            <Badge tone="warning">Simulation only</Badge>
-          </div>
-          <dl className="admin-fields">
-            <Field label="Local simulation">{b.simulation_enabled ? "Enabled" : "Off"}</Field>
-            <Field label="Current plan">{b.subscription?.plan_name || "No simulated plan"}</Field>
-            <Field label="Plan status">{b.subscription?.status || "Not started"}</Field>
-            <Field label="Illustrative monthly price">
-              {b.subscription ? moneyLabel(b.subscription.amount_paise) : "—"}
-            </Field>
-            <Field label="Period ends">
-              {b.subscription ? dateLabel(b.subscription.current_period_end) : "—"}
-            </Field>
-            <Field label="Real payment status">Not connected</Field>
-          </dl>
-          <p className="admin-muted">Purchase history shows up to 25 simulated transactions.</p>
-          <h3 className="admin-subheading">Recent simulated purchases</h3>
-          {b.purchases.length ? (
-            <ul className="admin-simple-list">
-              {b.purchases.map((p) => (
-                <li key={p.id}>
-                  <span>
-                    {p.plan_name}
-                    <small>{dateLabel(p.created_at)} · Simulated</small>
-                  </span>
-                  <strong>{moneyLabel(p.amount_paise)}</strong>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="admin-muted">No simulated purchases.</p>
-          )}
-        </section>
-        <section className="admin-card">
-          <div className="admin-card-head">
-            <h2>Outlets & team</h2>
-            <Badge>{formatCount(b.outlet_count)} outlets</Badge>
-          </div>
-          {b.outlets.length ? (
-            <ul className="admin-simple-list">
-              {b.outlets.map((o) => (
-                <li key={o.id}>
-                  <span>{o.name}</span>
-                  <Badge tone={o.active ? "good" : "neutral"}>{o.active ? "Active" : "Inactive"}</Badge>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="admin-muted">No outlet records.</p>
-          )}
-          {b.outlet_count > b.outlets.length && <p className="admin-muted">Showing the first 50 outlets.</p>}
-          <p className="admin-muted">
-            {formatCount(b.staff_count)} active staff memberships. Only totals are shown for staff and loyalty
-            customers.
-          </p>
-        </section>
-        <section className="admin-card">
-          <div className="admin-card-head">
-            <h2>Recent business activity</h2>
-            <Badge>Latest 25</Badge>
-          </div>
-          <ActivityList activity={b.activity} />
-        </section>
-      </div>
-    </main>
+    <Frame
+      title={b.name}
+      description={`Registered ${dateLabel(b.created_at)}. As of ${timeLabel(b.as_of)} IST.`}
+      status={<Badge variant={b.active ? "success" : "neutral"} label={b.active ? "Active" : "Inactive"} />}
+    >
+      <PageSection title="Who they are">
+        <MetadataList label={label}>
+          {profile ? (
+            <>
+              <MetadataListItem label="Legal name">{profile.legal_name}</MetadataListItem>
+              <MetadataListItem label="Contact email"><Link href={`mailto:${profile.contact_email}`}>{profile.contact_email}</Link></MetadataListItem>
+              <MetadataListItem label="Contact phone">{profile.contact_phone || "Not given"}</MetadataListItem>
+              <MetadataListItem label="Address">{profile.address || "Not given"}</MetadataListItem>
+              <MetadataListItem label="GSTIN">{profile.gstin ? <Detail note="Format checked only. It has not been verified with GST records.">{profile.gstin}</Detail> : "Not given"}</MetadataListItem>
+              <MetadataListItem label="Details saved">{timeLabel(profile.updated_at)}</MetadataListItem>
+            </>
+          ) : <MetadataListItem label="Business details">Not submitted. The owner adds them on their Subscription page.</MetadataListItem>}
+          <MetadataListItem label="Owner sign-in emails">{b.owner_contacts.length ? <VStack>{b.owner_contacts.map((email) => <Text key={email}>{email}</Text>)}</VStack> : "No active owner"}</MetadataListItem>
+          <MetadataListItem label="Business ID">{b.id}</MetadataListItem>
+        </MetadataList>
+      </PageSection>
+      <PageSection
+        title="Manual review"
+        description={"A person checks the submitted details. It does not change the business’s status or plan." + (b.active ? "" : " Only active businesses can be reviewed in the Inbox.")}
+        actions={b.active && profile ? <Button label={review ? "Change review in Inbox" : "Review in Inbox"} href={`/founder?business=${b.id}`} /> : undefined}
+      >
+        <MetadataList label={label}>
+          <MetadataListItem label="Result"><Review status={profile ? (review?.status ?? "pending") : "unsubmitted"} /></MetadataListItem>
+          {review && <MetadataListItem label="Saved">{timeLabel(review.updated_at)}</MetadataListItem>}
+          {review && <MetadataListItem label="Note">{review.notes || "None"}</MetadataListItem>}
+        </MetadataList>
+      </PageSection>
+      <PageSection title="How they are doing" description={"Staff and customers are shown as totals only." + (b.active ? "" : " Memberships are not counted while a business is inactive.")}>
+        <Grid columns={{ minWidth: 140, max: 3 }} gap={4}>
+          {([["Outlets", b.outlet_count], ["Active staff", b.staff_count], ["Loyalty memberships", b.loyalty_customers]] as const).map(([name, value]) => (
+            <VStack key={name} gap={1}><Text color="secondary">{name}</Text><Text type="display-3" hasTabularNumbers>{formatCount(value)}</Text></VStack>
+          ))}
+        </Grid>
+        {b.outlets.length > 0 && (
+          <MetadataList label={label}>
+            <MetadataListItem label="Outlet names">
+              <VStack gap={1}>{b.outlets.map((o) => <HStack key={o.id} gap={2} vAlign="center"><Text>{o.name}</Text>{!o.active && <Badge label="Inactive" />}</HStack>)}</VStack>
+            </MetadataListItem>
+          </MetadataList>
+        )}
+        {b.outlet_count > b.outlets.length && <Text as="p" color="secondary">The first {b.outlets.length} outlets are listed.</Text>}
+      </PageSection>
+      <PageSection title="Billing rehearsal" description="Simulation only. No payment is taken, and real payments are not connected.">
+        <MetadataList label={label}>
+          <MetadataListItem label="Local simulation">{b.simulation_enabled ? "On" : "Off"}</MetadataListItem>
+          {plan ? (
+            <>
+              <MetadataListItem label="Simulated plan">{plan.plan_name}, {words(plan.status).toLowerCase()}</MetadataListItem>
+              <MetadataListItem label="Illustrative monthly price">{moneyLabel(plan.amount_paise)}</MetadataListItem>
+              <MetadataListItem label="Period started">{dateLabel(plan.started_at)}</MetadataListItem>
+              <MetadataListItem label={plan.status === "expired" ? "Period ended" : "Period ends"}>{dateLabel(plan.current_period_end)}</MetadataListItem>
+            </>
+          ) : <MetadataListItem label="Simulated plan">None</MetadataListItem>}
+        </MetadataList>
+        {b.purchases.length > 0 && <PurchaseTable rows={b.purchases} />}
+        {b.purchases.length === 25 && <Text as="p" color="secondary">The latest 25 are listed.</Text>}
+      </PageSection>
+      <PageSection title="Access and activity" description="The latest 25 entries. Each time a founder opens this record, it is added here.">
+        <ActivityList activity={b.activity} empty="Nothing recorded before this visit." />
+      </PageSection>
+    </Frame>
   );
 }
 
 export default function BusinessProfile({ params }: { params: Promise<{ id: string }> }) {
-  return (
-    <Suspense
-      fallback={
-        <p className="loading" role="status">
-          Loading business profile.
-        </p>
-      }
-    >
-      <Profile params={params} />
-    </Suspense>
-  );
+  return <Page width="record"><Suspense fallback={<Spinner label="Loading business record" />}><Profile params={params} /></Suspense></Page>;
 }

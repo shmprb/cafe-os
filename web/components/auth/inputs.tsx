@@ -1,39 +1,40 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
-import { useId, useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import type { Field } from "./use-field";
 
-export function PasswordField({
-  label = "Password",
-  newPassword = false,
-  placeholder = "Password",
-}: {
-  label?: string;
-  newPassword?: boolean;
-  placeholder?: string;
-}) {
-  const id = useId();
+export function EmailField({ field, autoComplete = "email" }: { field: Field; autoComplete?: string }) {
+  return <TextInput id={field.id} label="Email address" htmlName="email" type="email" isRequired autoComplete={autoComplete} placeholder="name@example.com" value={field.value} onChange={field.change} status={field.status} />;
+}
+
+/** `beside` sits across from the switch that shows the password. */
+export function PasswordField({ field, label = "Password", newPassword = false, beside }: { field: Field; label?: string; newPassword?: boolean; beside?: ReactNode }) {
   const [visible, setVisible] = useState(false);
-
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <div className="auth-password">
-        <input id={id} className="control" name="password" type={visible ? "text" : "password"} placeholder={placeholder} autoComplete={newPassword ? "new-password" : "current-password"} aria-describedby={newPassword ? id + "-hint" : undefined} minLength={newPassword ? 10 : undefined} maxLength={72} required />
-        <button type="button" aria-label={visible ? "Hide password" : "Show password"} onClick={() => setVisible(!visible)}>
-          {visible ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
-        </button>
-      </div>
-      {newPassword && <small id={id + "-hint"}>At least 10 characters, but longer is better</small>}
-    </div>
+    <VStack gap={2}>
+      <TextInput
+        id={field.id} label={label} htmlName="password" type={visible ? "text" : "password"} isRequired
+        description={newPassword ? "At least 10 characters. Longer is safer." : undefined}
+        autoCapitalize="none" hasSpellCheck={false} autoComplete={newPassword ? "new-password" : "current-password"}
+        value={field.value} onChange={field.change} status={field.status}
+      />
+      <HStack hAlign="between" vAlign="center" gap={4} wrap="wrap">
+        <CheckboxInput label="Show password" value={visible} onChange={setVisible} />
+        {beside}
+      </HStack>
+    </VStack>
   );
 }
 
-export function CodeField({ label = "6-digit code" }: { label?: string }) {
-  return (
-    <label className="field">
-      {label}
-      <input className="control auth-code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required />
-    </label>
-  );
+export function CodeField({ field, label = "6-digit code", focus = false }: { field: Field; label?: string; focus?: boolean }) {
+  return <TextInput id={field.id} label={label} htmlName="code" isRequired inputMode="numeric" autoComplete="one-time-code" hasAutoFocus={focus} value={field.value} onChange={field.change} status={field.status} />;
+}
+
+/** Cannot send the form until the page is ready, so nothing is posted by the browser itself. */
+export function SubmitButton({ label, ready, busy }: { label: string; ready: boolean; busy: boolean }) {
+  return <Button label={label} type={ready ? "submit" : "button"} variant="primary" size="lg" isDisabled={!ready} isLoading={busy} />;
 }

@@ -1,42 +1,46 @@
-import {z} from "zod";
-const id=z.uuid(),text=z.string().trim().min(1).max(100),email=z.email().max(254),reason=z.string().trim().min(1).max(240);
+import { z } from "./zod";
+import {email,indianMobile,optionalPhone,words} from "./fields";
+import {cleanCode} from "./typed";
+export {parseEnquiryInput} from "./enquiry";
+const id=z.uuid(),text=words.min(1).max(100),reason=words.min(1).max(240),typedCode=z.string().transform(cleanCode);
 const amount=z.int().min(1).max(100000000),mode=z.enum(["daily","unique"]),rate=z.int().min(0).max(30);
-const c=id,o=id,customer=id,rule=id,req=id,sale=id,claim=id,code=z.string().trim().regex(/^(?:[0-9a-f]{32}|[0-9a-f]{64})$/);
-const phone={p_cafe:c,p_outlet:o,p_phone:z.string().regex(/^\+91[6-9]\d{9}$/)};
+const c=id,o=id,customer=id,rule=id,req=id,sale=id,claim=id,code=typedCode.pipe(z.string().toLowerCase().regex(/^(?:[0-9a-f]{32}|[0-9a-f]{64})$/));
+const phone={p_cafe:c,p_outlet:o,p_phone:indianMobile};
 const orderItems=z.array(z.object({id,quantity:z.int().min(1).max(20)})).min(1).max(30);
-const orderNote=z.string().trim().max(240);
+const orderNote=words.max(240);
+const ids=z.array(id).max(200);
 const tableToken=z.string().trim().regex(/^[0-9a-f]{32}$/);
 const page_no=z.int().min(0).max(100000).optional(),search=text.nullish(),day=z.iso.date();
 const operations:Record<string,z.ZodRawShape>={
  marketing:{c,action:z.enum(['read','brand','channels','create','pause','resume','redeem']),payload:z.union([
-  z.strictObject({}),z.strictObject({id}),z.strictObject({code:z.string().regex(/^[0-9a-f]{12}$/i)}),
-  z.strictObject({title:text.max(60),colour:z.string().regex(/^#[a-f0-9]{6}$/i),logo:z.string().max(11000),review:z.string().max(500),reward:z.string().trim().max(80)}),
-  z.strictObject({sms_header:z.string().max(6),wa_header:z.string().trim().max(60)}),
-  z.strictObject({id,title:text.max(60),body:z.string().trim().min(1).max(360),gift:z.string().trim().max(80),channel:z.enum(['sms','whatsapp','portal']),audience:z.enum(['all','welcome','first','repeat','inactive','birthday','anniversary']),recurring:z.boolean(),starts:z.iso.datetime().nullable(),template:z.string().max(100),rate:z.int().min(0).max(100000)})
+  z.strictObject({}),z.strictObject({id}),z.strictObject({code:typedCode.pipe(z.string().regex(/^[0-9a-f]{12}$/i))}),
+  z.strictObject({title:text.max(60),colour:z.string().regex(/^#[a-f0-9]{6}$/i),logo:words.max(11000),review:words.max(500),reward:words.max(80)}),
+  z.strictObject({sms_header:words.max(6),wa_header:words.max(60)}),
+  z.strictObject({id,title:text.max(60),body:words.min(1).max(360),gift:words.max(80),channel:z.enum(['sms','whatsapp','portal']),audience:z.enum(['all','welcome','first','repeat','inactive','birthday','anniversary']),recurring:z.boolean(),starts:z.iso.datetime().nullable(),template:words.max(100),rate:z.int().min(0).max(100000)})
  ])},
- club:{c,action:z.enum(['read','feedback','refer','preferences']),payload:z.union([z.strictObject({}),z.strictObject({invite:id}),z.strictObject({stars:z.int().min(1).max(5),note:z.string().max(500)}),z.strictObject({sms:z.boolean(),whatsapp:z.boolean(),birthday:z.string().regex(/^\d\d-\d\d$/).nullable(),anniversary:z.string().regex(/^\d\d-\d\d$/).nullable()})])},
- owner_subscription:{c:id.nullish()},business_profile_save:{c,legal_name:z.string().trim().min(1).max(120),contact_email:email,contact_phone:z.string().trim().max(20),gstin:z.string().trim().max(15),address:z.string().trim().max(400)},
+ club:{c,action:z.enum(['read','feedback','refer','preferences']),payload:z.union([z.strictObject({}),z.strictObject({invite:id}),z.strictObject({stars:z.int().min(1).max(5),note:words.max(500)}),z.strictObject({sms:z.boolean(),whatsapp:z.boolean(),birthday:z.string().regex(/^\d\d-\d\d$/).nullable(),anniversary:z.string().regex(/^\d\d-\d\d$/).nullable()})])},
+ owner_subscription:{c:id.nullish()},business_profile_save:{c,legal_name:words.min(1).max(120),contact_email:email,contact_phone:optionalPhone,gstin:words.max(15),address:words.max(400)},
  subscription_purchase:{c,plan_code:z.enum(['single-outlet','multi-outlet']),request_id:id},subscription_cancel:{c},subscription_reactivate:{c},
- founder_crm:{},founder_enquiry_update:{eid:id,new_status:z.enum(['new','in_review','resolved']),note:z.string().trim().max(600)},
- founder_business_review:{c,new_status:z.enum(['pending','reviewed','needs_changes']),note:z.string().trim().max(600),profile_version:z.iso.datetime({offset:true})},
+ founder_crm:{},founder_enquiry_update:{eid:id,new_status:z.enum(['new','in_review','resolved']),note:words.max(600)},
+ founder_business_review:{c,new_status:z.enum(['pending','reviewed','needs_changes']),note:words.max(600),profile_version:z.iso.datetime({offset:true})},
  founder_simulation_opt_in:{c,enabled:z.boolean()},
  workspace:{},open_workspace:{code,cafe_name:text,outlet_name:text,mode,rate},accept_invite:{p_code:code},team:{c},
  invite_staff:{p_cafe:c,p_outlet:o,p_email:email},revoke_staff:{p_cafe:c,p_user:id},
- manage_team:{c,op:z.enum(['assign','cancel_invite','add_outlet','edit_outlet']),target:id.nullish(),assignments:z.array(id).max(100).nullish(),outlet_name:text.nullish(),mode:mode.nullish(),enabled:z.boolean().optional()},
- set_earn_rate:{p_cafe:c,p_rate:rate},reward:{c,op:z.enum(['save','pause','resume','activate']),target:id.nullish(),item_name:text.nullish(),serving:text.max(30).nullish(),price:z.int().min(1).max(1000000).nullish(),min_paise:amount.nullish()},
+ manage_team:{c,op:z.enum(['assign','cancel_invite','add_outlet','edit_outlet']),target:id.nullish(),assignments:z.array(id).max(100).nullish(),outlet_name:text.nullish(),mode:mode.nullish(),enabled:z.boolean().optional(),req:req.nullish()},
+ set_earn_rate:{p_cafe:c,p_rate:rate},reward:{c,op:z.enum(['save','pause','resume','activate']),target:id.nullish(),item_name:text.nullish(),serving:text.max(30).nullish(),price:z.int().min(1).max(1000000).nullish(),min_paise:amount.nullish(),req:req.nullish()},
  find_loyalty_customer:phone,register_loyalty_customer:{...phone,p_name:text,email_address:email.nullish(),agree:z.literal(true)},issue_link:{c,customer,email_address:email,evidence:reason},link_customer:{code},
  request_reward:{c,o,customer,amount,req,rule,version:id,original:id.nullish()},
  claim:{claim,op:z.enum(['status','approve','decline','cancel','release']),reason:reason.nullish()},
- portal:{c},recovery:{c},record_loyalty_sale:{c,o,customer,req,amount,rule,receipt_no:text.max(64),claim:claim.nullish(),series:text.max(20).nullish(),business_day:day.nullish()},
+ portal:{c},recovery:{c},record_loyalty_sale:{c,o,customer,req,amount,rule,receipt_no:text.max(64),claim:claim.nullish(),series:text.max(20).nullish(),business_day:day.nullish(),orders:ids.nullish(),apart:ids.nullish()},
  checkout_claim:{c,o,req},result:{c,req},correct:{c,sale,reason,req,customer,claim:claim.nullish()},reverse_loyalty_sale:{c,sale,reason,req},
  overview:{c,o:o.nullable(),day},history:{c,o:o.nullish(),start_day:day.nullish(),end_day:day.nullish(),search,filter_status:text.nullish(),customer:customer.nullish(),sale:sale.nullish(),page_no},
  my_history:{c,page_no},directory:{c,search,page_no},audit:{c,page_no},privacy:{c,op:z.enum(['access','erasure','correction','withdraw'])},cases:{c},
  close_case:{c,case_id:id,reason,corrected_name:text.nullish()},export:{c,customer},
- menu:{c},menu_manage:{c,op:z.enum(['save','pause','resume']),target:id.nullish(),item_name:text.max(100).nullish(),description:z.string().trim().max(240).nullish(),category:text.max(40).nullish(),price:z.int().min(100).max(100000000).nullish(),enabled:z.boolean().optional()},
- tables:{c},manage_table:{c,op:z.enum(['add','edit','pause','resume']),target:id.nullish(),outlet:id.nullish(),label:z.string().trim().min(1).max(30).nullish()},
- order_table:{p_token:tableToken},order_place:{p_token:tableToken,p_items:orderItems,p_note:orderNote.nullish()},
- order_context:{c,o},staff_order_create:{c,o,table_id:id.nullish(),customer:id,items:orderItems,note:orderNote.nullish()},
- orders:{c,o},order_update:{order_id:id,action:z.enum(['start_preparing','mark_ready','mark_served','mark_paid','cancel']),reason:reason.nullish()}
+ menu:{c},menu_manage:{c,op:z.enum(['save','pause','resume']),target:id.nullish(),item_name:text.max(100).nullish(),description:words.max(240).nullish(),category:text.max(40).nullish(),price:z.int().min(100).max(100000000).nullish(),enabled:z.boolean().optional(),req:req.nullish()},
+ tables:{c},manage_table:{c,op:z.enum(['add','edit','pause','resume']),target:id.nullish(),outlet:id.nullish(),label:words.min(1).max(30).nullish(),req:req.nullish()},
+ order_table:{p_token:tableToken},order_place:{p_token:tableToken,p_items:orderItems,p_note:orderNote.nullish(),p_req:id},
+ order_context:{c,o},staff_order_create:{c,o,table_id:id.nullish(),customer:id,items:orderItems,note:orderNote.nullish(),req},
+ orders:{c,o},bill_orders:{c,o,customer},order_update:{order_id:id,action:z.enum(['start_preparing','mark_ready','mark_served','mark_paid','cancel']),reason:reason.nullish(),bill:id.nullish(),apart:ids.nullish()}
 };
 export function operation(input:unknown){
  const parsed=z.object({op:z.string().regex(/^cafe_[a-z_]+$/),params:z.unknown()}).safeParse(input);
@@ -45,10 +49,4 @@ export function operation(input:unknown){
  if(!Object.hasOwn(operations,key))return null;
  const args=z.strictObject(operations[key]).safeParse(params);
  return args.success?{op,params:args.data}:null;
-}
-
-const enquiry=z.strictObject({name:text,email:z.string().trim().toLowerCase().pipe(email),topic:z.enum(["invitation","demo","support"]),message:z.string().trim().min(5).max(1500),cafe_name:z.string().trim().max(100).default(""),phone:z.string().trim().regex(/^([+]?[0-9][0-9 -]{6,18}[0-9])?$/).default("")});
-export function parseEnquiryInput(input:unknown){
- const parsed=enquiry.safeParse(input);
- return parsed.success?{ok:true as const,value:parsed.data}:{ok:false as const};
 }

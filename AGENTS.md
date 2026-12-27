@@ -1,4 +1,4 @@
-# Café OS engineering guide
+# Maître engineering guide
 
 When this repository sits inside the Obsidian workspace, follow the parent `../AGENTS.md` for workspace memory. Read [README.md](README.md) and [handoff_state.json](handoff_state.json) for setup and current work.
 

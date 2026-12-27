@@ -29,23 +29,22 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
  const errors:string[]=[]
  page.on("pageerror",error=>errors.push(error.name))
  await page.goto("/auth/sign-up?kind=owner")
- await expect(page.locator(".auth-signup")).toBeVisible()
- await expect(page.getByRole("heading",{name:"Get Started - It's Free",exact:true})).toBeVisible()
- await expect(page.locator('form.auth-form')).toHaveAttribute('method',/post/i)
- await expect(page.getByLabel('Invitation type')).toHaveCount(0)
+ await expect(page.getByRole("heading",{name:"Create your account",exact:true})).toBeVisible()
+ await expect(page.locator('form')).toHaveAttribute('method',/post/i)
+ await expect(page.getByRole('radiogroup',{name:'Invitation type'})).toHaveCount(0)
  await expect(page.getByLabel('Invitation code')).toHaveCount(0)
- await page.getByLabel('Full Name').fill("  Test Owner  ")
- await page.getByLabel('Email',{exact:true}).fill(email)
- await page.getByLabel('Mobile Number').fill("90000 00100")
- await expect(page.locator(".auth-phone")).toHaveAttribute("data-dial","+91")
+ await page.getByLabel('Full name').fill("  Test Owner  ")
+ await page.getByLabel('Email address',{exact:true}).fill(email)
+ await page.getByLabel('Mobile number').fill("90000 00100")
+ await expect(page.getByRole("combobox",{name:"Country code"})).toHaveText("+91")
  await page.locator("input[name=password]:visible").fill("LocalCafeDemo26!")
- await page.getByRole('button',{name:'Sign up today for free',exact:true}).click()
+ await page.getByRole('button',{name:'Continue',exact:true}).click()
  await expect(page.getByRole('heading',{name:'Enter your invitation code'})).toBeVisible()
- await expect(page.getByLabel('Invitation type')).toHaveValue('owner')
- await expect(page.getByLabel('Email',{exact:true})).toBeHidden()
+ await expect(page.getByRole('radiogroup',{name:'Invitation type'}).getByLabel('Owner')).toBeChecked()
+ await expect(page.getByLabel('Email address',{exact:true})).toBeHidden()
  await page.getByLabel('Invitation code').fill("123456")
  await page.getByRole('button',{name:'Create account'}).click()
- await expect(page.locator('form.auth-form').getByRole('alert')).toContainText('64-character')
+ await expect(page.getByLabel('Invitation code')).toHaveAccessibleDescription(/64-character/)
  await page.getByLabel('Invitation code').fill(record.code)
  await page.getByRole('button',{name:'Create account'}).click()
  await expect(page.getByRole('heading',{name:'Check your email'})).toBeVisible()
@@ -59,33 +58,35 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
  }
  await page.getByLabel('6-digit code').fill(await localCode(email,"Confirm"))
  await page.getByRole('button',{name:'Verify email code'}).click()
- await page.getByRole('link',{name:/Set up two-step verification/}).click()
+ await page.getByRole('link',{name:/Continue to two-step verification/}).click()
  await page.getByRole('button',{name:'Set up authenticator'}).click()
  await expect(page.getByAltText('Authenticator setup QR code')).toBeVisible()
  await expect.poll(async()=>page.getByAltText('Authenticator setup QR code').evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
  await page.getByText('Show manual setup key').click()
- const secret=(await page.locator('code.auth-secret').textContent())!.trim()
+ const secret=(await page.locator('code').textContent())!.trim()
  await page.getByLabel('Authenticator code').fill(totp(secret))
  await page.getByRole('button',{name:'Verify code'}).click()
  await expect(page.getByLabel("Invitation code")).toBeHidden()
- await page.getByLabel('Café name').fill("Test Café "+user.slice(-8))
+ await page.getByLabel('Restaurant name').fill("Test Café "+user.slice(-8))
  await page.getByLabel('First outlet name').fill("Test Outlet")
  await page.getByRole('button',{name:'Continue',exact:true}).click()
  await page.getByRole('button',{name:'Save workspace'}).click()
- await page.locator('select[name=item]').selectOption("Cookie")
- await page.locator('input[name=size]').fill("One")
- await page.locator('input[name=cost]').fill("250")
- await page.locator('input[name=minimum]').fill("150")
+ await page.getByRole('combobox',{name:'Item'}).click()
+ await page.getByRole('option',{name:'Cookie',exact:true}).click()
+ await page.getByLabel('Size or portion').fill("One")
+ await page.getByLabel('Cost in points').fill("250")
+ await page.getByLabel('Minimum bill before GST').fill("150")
  await page.getByRole('button',{name:'Save reward'}).click()
  await page.getByRole('button',{name:'Activate loyalty'}).click()
  await expect(page).toHaveURL(/\/protected\/owner$/)
- await expect(page.getByRole('heading',{name:'Overview'})).toBeVisible()
+ await expect(page.getByRole('link',{name:'Overview',exact:true})).toHaveAttribute('aria-current','page')
+ await expect(page.getByRole('heading',{name:'Latest sales'})).toBeVisible()
  const current = "LocalCafeDemo26!";
  const changed = "Test-"+randomUUID();
  const login = async (password:string)=>{
    await page.getByRole("textbox",{name:"Email address"}).fill(email);
    await page.locator("input[name=password]:visible").fill(password);
-   await page.getByRole("button",{name:"Login to your Motherboard account",exact:true}).click();
+   await page.getByRole("button",{name:"Sign in",exact:true}).click();
  };
  const verify = async ()=>{
    await expect(page.getByLabel("Authenticator code")).toBeVisible();
@@ -113,7 +114,7 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
    await expect(page.locator("input[name=password]:visible")).toHaveCount(0);
    await page.getByLabel("Authenticator code").fill(totp(secret)==="000000"?"111111":"000000");
    await page.getByRole("button",{name:"Verify code"}).click();
-   await expect(page.getByRole("alert")).toBeVisible();
+   await expect(page.getByRole("alert").filter({hasText:"authenticator code is wrong"})).toBeVisible();
    await verify();
    await page.locator("input[name=password]:visible").fill(password);
    await page.getByRole("button",{name:"Save password"}).click();
@@ -122,7 +123,7 @@ test("invited owner verifies email, enrols authenticator and activates loyalty",
    const target="/protected/transactions?sale="+randomUUID()+"&claim="+randomUUID();
    await page.goto(target);
    await login(index===0?current:changed);
-   await expect(page.getByRole("alert")).toBeVisible();
+   await expect(page.getByRole("alert").filter({hasText:/password/i})).toBeVisible();
    await login(password);
    await verify();
    await expect(page).toHaveURL(new URL(target,baseURL).href);

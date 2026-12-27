@@ -1,0 +1,9 @@
+/* The opened sale as a till receipt: narrow paper with a torn lower edge. */
+.tray { padding: var(--spacing-5); border-radius: var(--radius-container); background: var(--color-background-muted); }
+.shadow { max-width: 320px; margin-inline: auto; filter: drop-shadow(0 2px 4px var(--color-shadow)); }
+.paper {
+  --tooth: 10px; padding: var(--spacing-5) var(--spacing-4) calc(var(--spacing-5) + var(--tooth)); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; background: var(--color-background-surface);
+  mask: conic-gradient(from -45deg at bottom, transparent, #000 1deg 89deg, transparent 90deg) 50% / var(--tooth) 100%;
+}
+.rule { border-top: 1px dashed var(--color-icon-secondary); }
+@media (max-width: 480px) { .tray { padding: 0; background: none; } }

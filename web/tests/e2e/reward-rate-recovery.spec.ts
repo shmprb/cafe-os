@@ -19,12 +19,11 @@ async function staffLogin(page: Page, email: string) {
   await page.goto("/protected/checkout");
   await page.getByRole("textbox", { name: "Email address" }).fill(email);
   await page.locator("input[name=password]:visible").fill("LocalCafeDemo26!");
-  await page.getByRole("button", { name: "Login to your Motherboard account", exact: true }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByLabel("Mobile number")).toBeVisible();
 }
 
 async function choosePremiumCoffee(page: Page) {
-  await page.getByText("Redeem a free item", { exact: true }).click();
   await page.getByText("Premium coffee", { exact: false }).first().click();
 }
 
@@ -53,23 +52,23 @@ test("changed rate cancels a waiting reward and lets the cashier request again a
   await fixtureRows("update public.organisations set points_per_hundred=20 where id=$1", [person.cafe]);
 
   await portal.getByRole("button", { name: "Approve reward" }).click();
-  await expect(portal.getByText(/no longer valid because the café's rules changed/i)).toBeVisible();
+  await expect(portal.getByText(/no longer valid because the restaurant's rules changed/i)).toBeVisible();
   await expect(portal.getByRole("button", { name: "Approve reward" })).toHaveCount(0);
 
-  await expect(page.getByRole("button", { name: "Continue earn-only" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue without this reward" })).toBeVisible();
   await expect(page.getByRole("button", { name: /retry same request/i })).toHaveCount(0);
-  await page.getByRole("button", { name: "Continue earn-only" }).click();
+  await page.getByRole("button", { name: "Continue without this reward" }).click();
   await choosePremiumCoffee(page);
   await page.getByRole("button", { name: "Request customer approval" }).click();
   await expect(page.getByText(/rules changed\. review the updated rate/i)).toBeVisible();
-  await expect(page.getByText("20 points per ₹100 paid").first()).toBeVisible();
+  await expect(page.getByText("20 points per ₹100 before GST").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry same request" })).toHaveCount(0);
   await page.getByRole("button", { name: "Request customer approval" }).click();
   await expect(page.getByText("Awaiting approval", { exact: true })).toBeVisible();
 
   await expect(portal.getByRole("button", { name: "Approve reward" })).toBeVisible({ timeout: 10000 });
   await portal.getByRole("button", { name: "Approve reward" }).click();
-  await expect(portal.getByText(/Approved\. Café staff/)).toBeVisible();
+  await expect(portal.getByText(/Approved\. Staff can now/)).toBeVisible();
   await expect(page.getByText(/Customer approved Premium coffee/)).toBeVisible({ timeout: 10000 });
 
   const receipt = "RATE-" + randomUUID().slice(0, 8);

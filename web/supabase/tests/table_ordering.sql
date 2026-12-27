@@ -49,10 +49,10 @@ union all select org,tea,'Masala chai','Paused item','Drinks',6000,false from fi
 insert into public.dining_tables(organisation_id,id,outlet_id,label,token) select org,table1,shop,'Table 1',token from fixture;
 
 -- Owner setup.
-select ok(not has_function_privilege('anon','public.cafe_order_place(text,jsonb,text)','EXECUTE'),'guests cannot place table orders');
+select ok(not has_function_privilege('anon','public.cafe_order_place(text,jsonb,text,uuid)','EXECUTE'),'guests cannot place table orders');
 select is(jsonb_array_length(public.cafe_menu(org)),3,'owner sees all menu items including paused items') from fixture;
 select is(jsonb_array_length(public.cafe_tables(org)),1,'owner sees the configured table') from fixture;
-select lives_ok(format('select public.cafe_manage_table(%L,%L,null,%L,%L)',org,'add',shop,'Table 2'),'owner adds a table') from fixture;
+select lives_ok(format('select public.cafe_manage_table(%L,%L,null,%L,%L,%L)',org,'add',shop,'Table 2',gen_random_uuid()),'owner adds a table') from fixture;
 select is(jsonb_array_length(public.cafe_tables(org)),2,'the new table appears in the owner list') from fixture;
 
 -- Staff access and context.
@@ -68,7 +68,7 @@ select is(jsonb_array_length(public.cafe_order_table(token)->'menu'),2,'table me
 select pg_temp.sign_as(outsider, outsider_session, 'aal1') from fixture;
 select throws_ok(format('select public.cafe_order_table(%L)',token),'42501','Link a verified customer account first.','an unlinked account cannot load a table menu') from fixture;
 select pg_temp.sign_as(buyer, buyer_session, 'aal1') from fixture;
-update fixture set order1=public.cafe_order_place(token,jsonb_build_array(jsonb_build_object('id',coffee,'quantity',2),jsonb_build_object('id',brownie,'quantity',1)), 'No sugar');
+update fixture set order1=public.cafe_order_place(token,jsonb_build_array(jsonb_build_object('id',coffee,'quantity',2),jsonb_build_object('id',brownie,'quantity',1)), 'No sugar',gen_random_uuid());
 select is(order1->>'status','received','table order starts as received') from fixture;
 select is(order1->>'payment','unpaid','table order starts unpaid') from fixture;
 select is(order1->>'channel','qr','table order records the QR channel') from fixture;
@@ -96,7 +96,7 @@ select throws_ok(format('select public.cafe_order_update(%L,%L,%L)',(select (ord
 
 -- Staff order for a customer and unpaid cancellation.
 select pg_temp.sign_as(staff_id, staff_session, 'aal1') from fixture;
-update fixture set order2=public.cafe_staff_order_create(org,shop,null,customer,jsonb_build_array(jsonb_build_object('id',brownie,'quantity',1)),'Takeaway');
+update fixture set order2=public.cafe_staff_order_create(org,shop,null,customer,jsonb_build_array(jsonb_build_object('id',brownie,'quantity',1)),'Takeaway',gen_random_uuid());
 select is(order2->>'channel','staff','staff creates an order for a customer') from fixture;
 select is((order2->>'total')::int,10000,'staff order uses the menu price') from fixture;
 update fixture set order2=public.cafe_order_update((order2->>'id')::uuid,'cancel','Customer left');

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { CredentialForm } from "@/components/auth/credential-form";
 import { authDestination } from "@/components/auth/destinations";
 
@@ -11,5 +12,5 @@ async function SignIn({ searchParams }: { searchParams: Promise<{ area?: string;
 }
 
 export default function Page({ searchParams }: { searchParams: Promise<{ area?: string; next?: string }> }) {
-  return <Suspense fallback={<p role="status">Loading sign in…</p>}><SignIn searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<Spinner label="Opening sign-in…" />}><SignIn searchParams={searchParams} /></Suspense>;
 }

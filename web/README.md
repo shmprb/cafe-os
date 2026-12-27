@@ -1,4 +1,4 @@
-# Motherboard web application
+# Maître web application
 
 See the [project guide](../README.md) for local setup and demo accounts. The [rollout checklist](../docs/pilot-readiness.md) covers the release checks.
 

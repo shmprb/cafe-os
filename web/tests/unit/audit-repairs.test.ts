@@ -127,7 +127,7 @@ test("invalid and expired code guidance explains replacement without account dis
   const providerLeak = "Invalid token for private.person@example.test: token has expired";
   for (const context of ["recovery", "code", "invite", "mfa"] as const) {
     const friendly = authFailureMessage(providerLeak, context);
-    assert.match(friendly, /invalid or has expired/i);
+    assert.match(friendly, /wrong or has expired/i);
     assert.doesNotMatch(friendly, /private\.person|example\.test|@/i);
   }
 
@@ -161,7 +161,7 @@ test("shared API client retains safe error code and status", async () => {
       assert.ok(error instanceof ApiError);
       assert.equal(error.status, undefined);
       assert.match(error.message, /^Connection interrupted\./);
-      assert.equal(failureKind(error), "uncertain");
+      assert.equal(failureKind(error), "unknown");
       return true;
     });
   } finally {
@@ -170,11 +170,11 @@ test("shared API client retains safe error code and status", async () => {
 });
 
 test("checkout failures separate access, changed rules, uncertain replies and refusals", () => {
-  assert.equal(failureKind(new ApiError("No access", { status: 403, code: "42501" })), "access");
-  assert.equal(failureKind(new ApiError("No access", { status: 401 })), "access");
+  assert.equal(failureKind(new ApiError("No access", { status: 403, code: "42501" })), "no_access");
+  assert.equal(failureKind(new ApiError("Sign in again", { status: 401 })), "signed_out");
   assert.equal(failureKind(new ApiError("Rules changed", { status: 409, code: "QUOTE_CHANGED" })), "quote");
-  assert.equal(failureKind(new ApiError("Connection interrupted. Check the saved status before retrying.")), "uncertain");
-  assert.equal(failureKind(new ApiError("Duplicate receipt", { status: 409, code: "DUPLICATE_RECEIPT" })), "rejected");
+  assert.equal(failureKind(new ApiError("Connection interrupted. Check the saved status before retrying.")), "unknown");
+  assert.equal(failureKind(new ApiError("Duplicate receipt", { status: 409, code: "DUPLICATE_RECEIPT" })), "refused");
   assert.deepEqual(failureReference(new ApiError("No access", { status: 403, code: "42501" })), { status: 403, code: "42501" });
   assert.deepEqual(failureReference(new ApiError("Unsafe", { status: 403, code: "<script>" })), { status: 403 });
 });

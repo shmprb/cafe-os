@@ -2,47 +2,26 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, Building2, Inbox, LayoutDashboard, ShieldCheck } from "lucide-react";
+import { Building2, Inbox, LayoutDashboard } from "lucide-react";
+import { SideNavItem } from "@astryxdesign/core/SideNav";
 
 const links = [
-  { href: "/admin", label: "Overview", Icon: LayoutDashboard },
-  { href: "/admin/businesses", label: "Businesses", Icon: Building2 },
-  { href: "/founder", label: "Founder CRM", Icon: Inbox },
+  { href: "/admin", label: "Overview", icon: LayoutDashboard },
+  { href: "/admin/businesses", label: "Businesses", icon: Building2 },
+  { href: "/founder", label: "Inbox", icon: Inbox },
 ];
 
-export function AdminNavigation() {
-  const path = usePathname();
-  return (
-    <aside className="admin-sidebar">
-      <Link href="/admin" prefetch={false} className="admin-brand">
-        <span className="admin-brand-mark">
-          <ShieldCheck aria-hidden="true" size={24} />
-        </span>
-        <span>
-          Motherboard<small>Super Admin</small>
-        </span>
-      </Link>
-      <nav aria-label="Admin navigation" className="admin-nav">
-        {links.map(({ href, label, Icon }) => {
-          const active = href === "/admin" ? path === href : path === href || path.startsWith(`${href}/`);
-          return (
-            <Link
-              key={href}
-              href={href}
-              prefetch={false}
-              aria-current={active ? "page" : undefined}
-              className={active ? "admin-nav-link active" : "admin-nav-link"}
-            >
-              <Icon size={19} aria-hidden="true" />
-              <span>{label}</span>
-              {href === "/founder" && <ArrowUpRight size={14} aria-hidden="true" />}
-            </Link>
-          );
-        })}
-      </nav>
-      <div className="admin-sidebar-foot">
-        <span className="admin-status-dot" /> Super Admin
-      </div>
-    </aside>
-  );
+/** Private pages are requested only when a founder opens them, because opening some of them is recorded. */
+export function PrivateLink(props: React.ComponentProps<typeof Link>) {
+  return <Link {...props} {...{ to: undefined }} prefetch={false} />;
+}
+
+export function NavItems({ path }: { path?: string }) {
+  return links.map(({ href, label, icon }) => (
+    <SideNavItem key={href} label={label} icon={icon} href={href} isSelected={path === href || (href !== "/admin" && path?.startsWith(href + "/"))} />
+  ));
+}
+
+export function CurrentNavItems() {
+  return <NavItems path={usePathname()} />;
 }

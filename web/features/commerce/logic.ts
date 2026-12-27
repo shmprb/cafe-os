@@ -1,3 +1,4 @@
+import { money } from "../../components/loyalty/format";
 import { previewPoints } from "../checkout/logic";
 
 export const DEMO_CHECKOUT = {
@@ -82,12 +83,7 @@ export function checkGstinFormat(
 export function formatPaise(paise: number): string {
   if (!Number.isFinite(paise) || !Number.isInteger(paise) || paise < 0)
     return "—";
-  const whole = Math.floor(paise / 100);
-  const fraction = paise % 100;
-  const formatted = new Intl.NumberFormat("en-IN", {
-    maximumFractionDigits: 0,
-  }).format(whole);
-  return `₹${formatted}${fraction ? "." + String(fraction).padStart(2, "0") : ""}`;
+  return money(paise);
 }
 
 export function formatPoints(points: number): string {
@@ -106,10 +102,6 @@ export function formatIstDate(value: string | null | undefined): string {
   }).format(date);
 }
 
-export function newRequestId(): string {
-  return crypto.randomUUID();
-}
-
 export type LandingPlan = {
   code: "single-outlet" | "multi-outlet";
   name: string;
@@ -125,7 +117,7 @@ export const LANDING_PLANS: LandingPlan[] = [
   {
     code: "single-outlet",
     name: "Single outlet",
-    tagline: "For one café counter and its regulars.",
+    tagline: "For a single restaurant.",
     monthlyPaise: 99900,
     outletLimit: 1,
     features: [
@@ -138,7 +130,7 @@ export const LANDING_PLANS: LandingPlan[] = [
   {
     code: "multi-outlet",
     name: "Multi-outlet",
-    tagline: "For a small group running more than one counter.",
+    tagline: "For a group with up to three outlets.",
     monthlyPaise: 199900,
     outletLimit: 3,
     features: [

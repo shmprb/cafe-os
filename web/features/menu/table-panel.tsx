@@ -1,132 +1,177 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import QRCode from "qrcode";
-import { Plus, QrCode } from "lucide-react";
-import { call, type DiningTable, type Outlet } from "@/lib/api";
+import { useState, type FormEvent } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { Pencil } from "lucide-react";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { HStack, Layout, LayoutContent, LayoutFooter, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Switch } from "@astryxdesign/core/Switch";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useToast } from "@astryxdesign/core/Toast";
+import { useHydrated } from "@/components/auth/use-hydrated";
+import { PageHeader, PageSection } from "@/components/layout/page";
+import { EditDialog, useEditor, useForm, useSave } from "@/features/owner/manage";
+import s from "@/features/owner/objects.module.css";
+import { call, callOnce, type DiningTable, type Outlet } from "@/lib/api";
+import { limit } from "@/lib/validation/typed";
+import { TableQr } from "./table-qr";
+import "./print.css";
 
-function TableQr({ url, label }: { url: string; label: string }) {
-  const [svg, setSvg] = useState("");
-  useEffect(() => {
-    let stopped = false;
-    QRCode.toString(url, { type: "svg", margin: 1, width: 200 })
-      .then((markup) => { if (!stopped) setSvg(markup); })
-      .catch(() => { if (!stopped) setSvg(""); });
-    return () => { stopped = true; };
-  }, [url]);
-  if (!svg) return <p className="subtle">Generating QR…</p>;
-  return <div className="order-qr" aria-label={`QR code for ${label}`} dangerouslySetInnerHTML={{ __html: svg }} />;
+/** What is printed, and what the owner sees before printing. */
+function TableCard({ cafe, place, table, url }: { cafe: string; place: string; table: DiningTable; url: string }) {
+  return (
+    <Card padding={6}>
+      <VStack gap={4}>
+        <VStack gap={0.5}><Text weight="semibold">{cafe}</Text><Text color="secondary">{place}</Text></VStack>
+        <Text as="p" type={table.label.length <= 12 ? "display-1" : "display-3"}>{table.label}</Text>
+        <TableQr url={url} label={table.label} />
+        <VStack gap={0.5}><Text type="large" weight="semibold">Scan to order</Text><Text color="secondary">Pay at the counter. New here? Ask our staff to add you first.</Text></VStack>
+      </VStack>
+    </Card>
+  );
 }
 
-export function TablePanel({ cafe, outlets, tables, origin }: { cafe: string; outlets: Outlet[]; tables: DiningTable[]; origin: string }) {
+export function TablePanel({ cafe, name, outlets, tables, origin }: { cafe: string; name: string; outlets: Outlet[]; tables: DiningTable[]; origin: string }) {
+  const hydrated = useHydrated();
   const active = outlets.filter((outlet) => outlet.active);
-  const router = useRouter();
-  const [pending, setPending] = useState(false);
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
-  const [label, setLabel] = useState("");
-  const [outlet, setOutlet] = useState(active[0]?.id ?? "");
-  const [editing, setEditing] = useState<{ id: string; label: string } | null>(null);
+  const { run, save, busy, locked, rowClass, isSettled, error, setError } = useSave();
+  const editor = useEditor<DiningTable>();
+  const [created, setCreated] = useState("");
+  const card = useEditor<DiningTable>();
+  const [only, setOnly] = useState("");
+  const url = (table: DiningTable) => `${origin}/my/order?t=${table.token}`;
+  const place = (table: DiningTable) => outlets.find((outlet) => outlet.id === table.outlet_id)?.name ?? table.outlet;
+  const takesOrders = (table: DiningTable) => table.active && active.some((outlet) => outlet.id === table.outlet_id);
+  const printed = tables.filter((table) => takesOrders(table) && (!only || only === table.id));
 
-  async function run(action: () => Promise<unknown>, message: string) {
-    if (pending) return;
-    setPending(true);
-    setStatus("");
-    setError("");
-    try {
-      await action();
-      setStatus(message);
-      router.refresh();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not save the table. Try again.");
-    } finally {
-      setPending(false);
-    }
+  function print(id: string) {
+    flushSync(() => setOnly(id));
+    window.print();
+    setOnly("");
   }
 
-  function addTable(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void run(async () => {
-      await call<string>("cafe_manage_table", { c: cafe, op: "add", outlet, label: label.trim() });
-      setLabel("");
-    }, "Table added. Its QR link is ready.");
-  }
-
-  function saveName(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editing) return;
-    void run(async () => {
-      await call<string>("cafe_manage_table", { c: cafe, op: "edit", target: editing.id, label: editing.label.trim() });
-      setEditing(null);
-    }, "Table name updated.");
+  function open(table: DiningTable | null) {
+    if (table || !editor.add.pending) setError("");
+    setCreated("");
+    editor.open(table);
   }
 
   function toggle(table: DiningTable) {
-    void run(() => call<string>("cafe_manage_table", { c: cafe, op: table.active ? "pause" : "resume", target: table.id }), table.active ? "Table paused." : "Table is taking orders again.");
+    setCreated("");
+    void run(table.id, () => call<string>("cafe_manage_table", { c: cafe, op: table.active ? "pause" : "resume", target: table.id }), table.active ? `${table.label} is paused.` : `${table.label} is taking orders again.`);
   }
 
-  async function copy(url: string) {
+  return (
+    <VStack gap={8}>
+      <PageHeader title="Tables & QR" description="Print a card for each table. Customers scan it, sign in with the email linked to their points, and order. They pay at the counter.">
+        <HStack gap={2} wrap="wrap">
+          {tables.some(takesOrders) && <Button label="Print all cards" isDisabled={locked} onClick={() => print("")} />}
+          {active.length > 0 && <Button label="Add table" variant="primary" isDisabled={locked} onClick={() => open(null)} />}
+        </HStack>
+      </PageHeader>
+      {!active.length && <Banner status="info" title="Tables belong to an active outlet" description="Add an outlet or make one active, then come back." endContent={<Button label="Open Outlets" size="sm" href="/protected/owner/outlets" />} />}
+      {!tables.length && active.length > 0 && <EmptyState headingLevel={2} title="No tables yet" description="Add one and its card is ready to print." />}
+      {outlets.map((outlet) => {
+        const list = tables.filter((table) => table.outlet_id === outlet.id);
+        return list.length > 0 && <PageSection key={outlet.id} title={outlet.name} description={`${list.length} ${list.length === 1 ? "table" : "tables"}${outlet.active ? "" : ". This outlet is inactive, so its tables do not take orders."}`}>
+          <ul className={s.tables}>
+            {list.map((table) => <li key={table.id} className={rowClass(table.id)} data-off={!takesOrders(table)}>
+              <div className={s.stand}>
+                <TableQr url={url(table)} isNew={created === table.id && isSettled(table.id)} />
+                <Text as="p" display="block" justify="center" weight="semibold">Scan to order</Text>
+              </div>
+              <div className={s.head}>
+                <HStack gap={2} vAlign="center" wrap="wrap"><Text type="large" weight="semibold">{table.label}</Text>{!table.active && <Badge label="Paused" />}</HStack>
+                <div className={s.edit}><IconButton label={`Rename ${table.label}`} variant="ghost" icon={<Icon icon={Pencil} />} isDisabled={locked} onClick={() => open(table)} /></div>
+              </div>
+              <div className={s.controls}>
+                <Button label="QR card" aria-label={`QR card for ${table.label}`} size="sm" isDisabled={locked} onClick={() => card.open(table)} />
+                <Switch label={`${table.label} takes orders`} isLabelHidden value={busy === table.id ? !table.active : table.active} isLoading={busy === table.id} isDisabled={locked && busy !== table.id} onChange={() => toggle(table)} />
+              </div>
+            </li>)}
+          </ul>
+        </PageSection>;
+      })}
+      <TableForm key={"form" + editor.key} table={editor.record} outlets={active} isOpen={editor.isOpen} isPlaced={editor.add.pending} busy={busy} error={error} onClose={editor.close} save={(details) => void save(
+        async () => {
+          const change = (target: string) => call<string>("cafe_manage_table", { c: cafe, op: "edit", target, label: details.label });
+          if (editor.record) return change(editor.record.id);
+          const id = await editor.add.save(details, (first, req) => callOnce<string>("cafe_manage_table", { c: cafe, op: "add", ...first, req }), change);
+          setCreated(id);
+          return id;
+        },
+        editor.record ? "Table renamed. Print its card again." : "Table added. Its card is ready to print.",
+        editor.close,
+      )} />
+      <QrDialog card={card} takesOrders={Boolean(card.record && takesOrders(card.record))} print={print} url={card.record ? url(card.record) : ""}>
+        {card.record && <TableCard cafe={name} place={place(card.record)} table={card.record} url={url(card.record)} />}
+      </QrDialog>
+      {hydrated && createPortal(
+        <div className="print-cards">{printed.map((table) => <div className="print-card" key={table.id}><TableCard cafe={name} place={place(table)} table={table} url={url(table)} /></div>)}</div>,
+        document.body,
+      )}
+    </VStack>
+  );
+}
+
+function QrDialog({ card, takesOrders, print, url, children }: { card: ReturnType<typeof useEditor<DiningTable>>; takesOrders: boolean; print: (id: string) => void; url: string; children: React.ReactNode }) {
+  const showToast = useToast();
+  const table = card.record;
+
+  async function copy() {
     try {
       await navigator.clipboard.writeText(url);
-      setStatus("Table link copied.");
+      showToast({ body: "Table link copied." });
     } catch {
-      setError("Select the table link and copy it manually.");
+      showToast({ type: "error", body: "The browser blocked copying. Select the link and copy it." });
     }
   }
 
   return (
-    <div className="stack">
-      {status && <p className="notice" role="status">{status}</p>}
-      {error && <p className="notice notice-error" role="alert">{error}</p>}
-      <section className="panel stack">
-        <div><h2 className="panel-heading">Add a table</h2><p className="page-subtitle">Each table gets its own QR code. Customers scan it, sign in with their linked email and order from the menu.</p></div>
-        {active.length ? (
-          <form className="row items-end" onSubmit={addTable}>
-            <label className="field">Outlet<select className="control" value={outlet} onChange={(event) => setOutlet(event.target.value)}>{active.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            <label className="field">Table name<input className="control" value={label} onChange={(event) => setLabel(event.target.value)} placeholder="e.g. Table 1 or Window seat" minLength={1} maxLength={30} required /></label>
-            <button className="button" disabled={pending || !outlet}><Plus size={17} aria-hidden="true" />{pending ? "Adding…" : "Add table"}</button>
-          </form>
-        ) : <p className="subtle">Add an active outlet before adding tables.</p>}
-      </section>
-      {!tables.length && <div className="panel empty-state"><QrCode size={24} aria-hidden="true" />No tables have been added yet.</div>}
-      {outlets.map((outletInfo) => {
-        const list = tables.filter((table) => table.outlet_id === outletInfo.id);
-        if (!list.length) return null;
-        return (
-          <section className="stack" key={outletInfo.id}>
-            <div><h2 className="panel-heading">{outletInfo.name}</h2><p className="page-subtitle">{list.length} table{list.length === 1 ? "" : "s"}</p></div>
-            <div className="order-table-list">
-              {list.map((table) => {
-                const url = `${origin}/my/order?t=${table.token}`;
-                return (
-                  <article className="order-table-card" key={table.id}>
-                    <div className="row justify-between"><strong>{table.label}</strong><span className={table.active ? "pill" : "pill pill-quiet"}>{table.active ? "Active" : "Paused"}</span></div>
-                    {table.active && <TableQr url={url} label={table.label} />}
-                    {editing?.id === table.id ? (
-                      <form className="stack" onSubmit={saveName}>
-                        <input className="control" aria-label="Table name" value={editing.label} onChange={(event) => setEditing({ ...editing, label: event.target.value })} minLength={1} maxLength={30} required />
-                        <div className="row"><button className="button-secondary" disabled={pending}>{pending ? "Saving…" : "Save name"}</button><button className="button-secondary" type="button" disabled={pending} onClick={() => setEditing(null)}>Cancel</button></div>
-                      </form>
-                    ) : (
-                      <>
-                        <div className="row">
-                          <input className="control order-link" aria-label={`Order link for ${table.label}`} readOnly value={url} onFocus={(event) => event.target.select()} />
-                          <button className="button-secondary" type="button" onClick={() => void copy(url)}>Copy</button>
-                        </div>
-                        <div className="order-actions">
-                          <button className="button-secondary" type="button" disabled={pending} onClick={() => setEditing({ id: table.id, label: table.label })}>Rename</button>
-                          <button className="button-secondary" type="button" disabled={pending} onClick={() => toggle(table)}>{table.active ? "Pause" : "Resume"}</button>
-                        </div>
-                      </>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
-    </div>
+    <Dialog isOpen={card.isOpen} onOpenChange={(open) => { if (!open) card.close(); }} width={400} maxHeight="90dvh">
+      {table && <Layout
+        header={<DialogHeader title={table.label} onOpenChange={card.close} />}
+        content={
+          <LayoutContent>
+            <VStack gap={4}>
+              {!takesOrders && <Banner status="warning" title={table.active ? "This outlet is inactive" : "Paused"} description="This QR does not take orders." />}
+              {children}
+              <HStack gap={2} vAlign="end">
+                <StackItem size="fill"><TextInput label={`Order link for ${table.label}`} isReadOnly value={url} width="100%" /></StackItem>
+                <Button label="Copy link" onClick={() => void copy()} />
+              </HStack>
+            </VStack>
+          </LayoutContent>
+        }
+        footer={takesOrders ? <LayoutFooter><HStack hAlign="end"><Button label="Print card" variant="primary" onClick={() => print(table.id)} /></HStack></LayoutFooter> : undefined}
+      />}
+    </Dialog>
+  );
+}
+
+function TableForm({ table, outlets, isOpen, isPlaced, busy, error, onClose, save }: { table: DiningTable | null; outlets: Outlet[]; isOpen: boolean; /** It may already stand at the outlet first chosen, and a table cannot move. */ isPlaced: boolean; busy: string; error: string; onClose: () => void; save: (details: { outlet: string; label: string }) => void }) {
+  const { values, set, status, check } = useForm({ outlet: outlets[0]?.id ?? "", label: table?.label ?? "" }, {
+    label: (value) => value.trim() ? undefined : "Enter a table name.",
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (check(event.currentTarget)) save({ outlet: values.outlet, label: values.label.trim() });
+  }
+
+  return (
+    <EditDialog title={table ? "Rename " + table.label : "Add a table"} save={table ? "Save name" : "Save table"} isOpen={isOpen} saving={busy === "save"} busy={Boolean(busy)} error={error} onSubmit={submit} onClose={onClose}>
+      {!table && <Selector label="Outlet" isRequired width="100%" isDisabled={isPlaced} disabledMessage="The first try may already be saved at this outlet." value={values.outlet} options={outlets.map((outlet) => ({ value: outlet.id, label: outlet.name }))} onChange={(value) => value && set("outlet", value)} />}
+      <TextInput label="Table name" isRequired value={values.label} placeholder="Table 12 or Window seat" autoComplete="off" status={status("label")} onChange={(value) => set("label", limit(value, 30))} />
+    </EditDialog>
   );
 }
