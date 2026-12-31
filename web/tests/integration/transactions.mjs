@@ -25,11 +25,10 @@ export async function testTransactions(db,config,captureSnapshot){
  await as(owner,'owner@integration.test','aal2')
  const employee=await as(staff,'staff@integration.test','aal1')
  await as(buyer,'customer@integration.test','aal1')
- const code=await rpc(db,'issue_owner_invite',['owner@integration.test'])
- const c=await rpc(owner,'open_workspace',[code,'Test café','A','unique',10])
+ const c=await rpc(owner,'open_workspace',['Test café','A','unique',10])
  const w=await rpc(owner,'workspace'),o=w.outlets[0].id
  assert.equal(w.cafe.id,c)
- assert.equal(await rpc(owner,'open_workspace',[code,'Test café','A','unique',10]),c,'a repeat after a lost reply gives the same restaurant')
+ assert.equal(await rpc(owner,'open_workspace',['Test café','A','unique',10]),c,'a repeat after a lost reply gives the same restaurant')
  const branch=await rpc(owner,'manage_team',[c,'add_outlet',null,null,'B','daily',true,id()])
  const invite=await rpc(owner,'invite_staff',[c,branch,'staff@integration.test'])
  await rpc(staff,'accept_invite',[invite])
@@ -101,7 +100,7 @@ export async function testTransactions(db,config,captureSnapshot){
  await assert.rejects(rpc(staff,'find_loyalty_customer',[c,branch,phone]),/access/i)
  await rpc(buyer,'privacy',[c,'withdraw'])
  await assert.rejects(rpc(buyer,'portal',[c]),/verified customer/)
- console.log('PASS invitation, staff, enrolment, two simultaneous outlets, approval, 200 + 30, privacy and revocation')
+ console.log('PASS owner setup, staff, enrolment, two simultaneous outlets, approval, 200 + 30, privacy and revocation')
  return snapshot
  } finally{await Promise.allSettled([owner.end(),staff.end(),buyer.end()])}
 }

@@ -1,5 +1,7 @@
 /** What a person is told when the database says no, keyed by what the database raised. */
 export const refusals: Record<string, string> = {
+  "This café is unavailable for enrolment.": "This restaurant is unavailable for enrolment.",
+  CUSTOMER_JOIN_UNAVAILABLE: "Check the email and mobile number you registered with. If they match, contact the restaurant to recover your account.",
   QUOTE_CHANGED: "The rules changed. Review the purchase again before saving.",
   DUPLICATE_RECEIPT: "This receipt has already been recorded. Check Transactions before continuing.",
   REQUEST_CONFLICT: "This submission was already used with different details.",
@@ -21,14 +23,14 @@ export const refusals: Record<string, string> = {
   "These points have been used or reserved. No changes were made.": "These points have already been used or are held for a reward. Nothing was changed.",
   "Check the printed date and till series.": "Check the date and the receipt series printed on the bill.",
   "This sale is unavailable to this café.": "This sale was not found.",
-  "Link the customer portal before spending points.": "This customer has not linked their account yet. The owner can give them a code in Customers.",
+  "Link the customer portal before spending points.": "This customer has not linked their account yet. They can scan the restaurant’s QR code and verify their email.",
   "This invitation is unavailable for your email.": "This code does not match your email address, or it has expired. Ask staff for a new one.",
   "This invitation is unavailable for your account.": "This invitation does not match the email address you signed in with, or it has expired.",
   "This account already belongs to a café.": "This account already belongs to a restaurant.",
   "The café has reached its hourly invitation limit.": "Your restaurant has sent the most invitations allowed in an hour. Try again later.",
   "Enter a café name and an outlet name, each up to 100 characters.": "Enter a restaurant name and an outlet name, each up to 100 characters.",
   "Local simulation is not enabled for this business.": "Simulated purchases are off for this restaurant.",
-  "Link a verified customer account first.": "This account is not linked to the restaurant. Ask staff for a new code.",
+  "Link a verified customer account first.": "This account is not linked to the restaurant. Scan the restaurant’s QR code to join.",
   "Access to this café or outlet is unavailable.": "You cannot use this outlet any more. Ask the owner to check your access.",
   "You do not have access to this café or outlet.": "You cannot use this outlet any more. Ask the owner to check your access.",
 };

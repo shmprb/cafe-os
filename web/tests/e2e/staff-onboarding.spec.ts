@@ -32,7 +32,7 @@ test("a signed-out staff onboarding link keeps Staff selected at sign-up", async
   await createAccount.click();
   await expect(page).toHaveURL(/\/auth\/sign-up\?kind=staff$/);
   await expect(page.getByRole("heading", { name: "Create your account", exact: true })).toBeVisible();
-  await expect(page.getByRole("radiogroup", { name: "Invitation type" })).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Account type" }).getByLabel("Staff")).toBeChecked();
 
   await page.getByLabel("Full name").fill("Fictional Staff");
   await page.getByRole("textbox", { name: "Email address", exact: true }).fill(staffEmail);
@@ -41,17 +41,15 @@ test("a signed-out staff onboarding link keeps Staff selected at sign-up", async
   await page.locator("input[name=password]:visible").fill("LocalCafeDemo26!");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Enter your invitation code" })).toBeVisible();
-  await expect(page.getByRole("radiogroup", { name: "Invitation type" }).getByLabel("Staff")).toBeChecked();
   await expect(page.getByLabel("Invitation code")).toBeVisible();
   await expect(page.getByText(staffEmail, {exact:false})).toBeVisible();
   await page.getByRole("button", { name: "Edit account details" }).click();
   await expect(page.getByRole("heading", { name: "Create your account", exact: true })).toBeVisible();
-  await expect(page.getByRole("radiogroup", { name: "Invitation type" })).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Account type" }).getByLabel("Staff")).toBeChecked();
   await expect(page.getByRole("textbox", { name: "Email address", exact: true })).toHaveValue(staffEmail);
   await expect(page.getByLabel("Full name")).toHaveValue("Fictional Staff");
   await expect(page.getByLabel("Mobile number")).toHaveValue("9000000101");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("radiogroup", { name: "Invitation type" }).getByLabel("Staff")).toBeChecked();
   await page.getByLabel("Invitation code").fill(invite);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();

@@ -6,6 +6,10 @@ import type { Sale } from "@/lib/api";
 import { loadWorkspace } from "@/lib/workspace";
 import { createClient } from "@/lib/supabase/server";
 import { visitor, whoIs } from "@/lib/supabase/who";
+import { JoinCafe } from "./join-cafe";
+import { PageHeader } from "@/components/layout/page";
+import { Notice } from "@/components/loyalty/ui";
+import { authDestination } from "@/components/auth/destinations";
 import { RestaurantPicker } from "./frame";
 import { pathTo, restaurantFor, type PortalView } from "./pages";
 import { Portal, type PortalData } from "./portal";
@@ -31,12 +35,26 @@ async function firstReads(client: Awaited<ReturnType<typeof createClient>>, view
 
 async function PortalContent({ view, query }: { view: PortalView; query: PortalQuery }) {
   const client = await createClient();
-  if (!(await visitor(client))) redirect(`/auth/login?area=customer&next=${encodeURIComponent(pathTo(view))}`);
-  const [workspace, search] = await Promise.all([loadWorkspace(), query]);
+  const search = await query;
   const source = { c: one(search.c), invite: one(search.invite), focus: one(search.focus) };
+  const params = new URLSearchParams();
+  if (source.c) params.set("c", source.c);
+  if (source.focus) params.set("focus", source.focus);
+  if (source.invite) params.set("invite", source.invite);
+  const destination = authDestination(pathTo(view) + "?" + params, pathTo(view));
+  if (!(await visitor(client))) redirect(`/auth/login?next=${encodeURIComponent(destination)}`);
+  const workspace = await loadWorkspace();
   const cafe = restaurantFor(workspace.links, source.c);
   const linking = view === "home" && source.c && (source.focus || source.invite) && cafe?.id !== source.c;
-  const shown = linking ? "link" : view;
+  if (linking && source.c) {
+    const { data } = await client.rpc("cafe_scan_menu", { c: source.c });
+    if (!data) return <Notice>Scan the current café QR to join.</Notice>;
+    return <>
+      <PageHeader title={data.name} />
+      <JoinCafe cafe={source.c} name={data.name} email={workspace.email} returnTo={destination} />
+    </>;
+  }
+  const shown = view;
   return <Portal key={`${shown}:${cafe?.id ?? "unlinked"}`} cafe={cafe} workspace={workspace} view={shown} source={source} first={await firstReads(client, shown, cafe?.id)} />;
 }
 

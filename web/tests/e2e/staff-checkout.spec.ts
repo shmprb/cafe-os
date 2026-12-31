@@ -1,3 +1,4 @@
+import {localCode} from "./mail"
 import {buyer} from "./buyer"
 import {test,expect,type Page} from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
@@ -32,7 +33,12 @@ test('guest, tablet lookup, stale selection, customer-only approval and outlet p
  await page.screenshot({path:'.checks/'+person.account+'-bill.png',fullPage:true})
  const customerContext=await browser.newContext({baseURL,viewport:{width:390,height:844}})
  const customer=await customerContext.newPage()
- await login(customer,person.account,'/my')
+ const email = person.account + "@cornercup.example.com"
+ await customer.goto("/my")
+ await customer.getByLabel("Email address").fill(email)
+ await customer.getByRole("button",{name:"Email me a code"}).click()
+ await customer.getByLabel("6-digit code").fill(await localCode(email, "sign-in code"))
+ await customer.getByRole("button",{name:"Verify email code"}).click()
  await expect(customer).toHaveURL(/\/my/,{timeout:90000})
  await expect(customer.getByRole('link',{name:'See rewards'})).toBeVisible()
  await customer.screenshot({path:'.checks/'+person.account+'-portal.png',fullPage:true})

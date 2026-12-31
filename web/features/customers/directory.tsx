@@ -40,7 +40,7 @@ function Failed({ children, retry }: { children: string; retry: () => void }) {
   return <Banner status="error" role="alert" title={children} endContent={<Button label="Try again" size="sm" onClick={retry} />} />;
 }
 
-export function CustomerDirectory({ cafe, brand, name, rewards }: { cafe: string; brand?: Look; name: string; rewards: Reward[] }) {
+export function CustomerDirectory({ cafe, brand, name, rewards, customerOrigin }: { customerOrigin: string; cafe: string; brand?: Look; name: string; rewards: Reward[] }) {
   const showToast = useToast();
   const [box, narrow] = useNarrow(tableWidth);
   const results = useStepFocus();
@@ -134,7 +134,7 @@ export function CustomerDirectory({ cafe, brand, name, rewards }: { cafe: string
           </List>
         ) : <EmptyState title="No open requests" description="When a customer asks to see, correct or erase their data, or to leave the loyalty programme, the request appears here." />)}
       </PageSection></div></VStack>
-      {selected.record && <DirectoryDetail key={"customer" + selected.key} cafe={cafe} brand={brand} name={name} rewards={rewards} customer={selected.record} isOpen={selected.isOpen} close={selected.close} />}
+      {selected.record && <DirectoryDetail customerOrigin={customerOrigin} key={"customer" + selected.key} cafe={cafe} brand={brand} name={name} rewards={rewards} customer={selected.record} isOpen={selected.isOpen} close={selected.close} />}
       {active.record && <CaseDetail key={"case" + active.key} cafe={cafe} active={active.record} isOpen={active.isOpen} close={active.close} complete={() => {
         active.close();
         showToast({ body: `${privacyLabels[active.record?.kind ?? ""] ?? "Privacy request"} closed.` });
@@ -156,7 +156,7 @@ function Panel({ title, note, isOpen, close, children }: { title: string; note: 
   );
 }
 
-function DirectoryDetail({ cafe, brand, name, rewards, customer, isOpen, close }: { cafe: string; brand?: Look; name: string; rewards: Reward[]; customer: Customer; isOpen: boolean; close: () => void }) {
+function DirectoryDetail({ cafe, brand, name, rewards, customer, isOpen, close, customerOrigin }: { customerOrigin: string; cafe: string; brand?: Look; name: string; rewards: Reward[]; customer: Customer; isOpen: boolean; close: () => void }) {
   const { values, set, status, check } = useForm({ email: "", evidence: "", confirmed: false }, {
     email: (value) => isEmail(value) ? undefined : "Enter the customer’s full email address.",
     evidence: (value) => value.trim().length < 3 ? "Describe the receipt you checked, in at least 3 characters." : undefined,
@@ -209,7 +209,7 @@ function DirectoryDetail({ cafe, brand, name, rewards, customer, isOpen, close }
         {code ? <VStack gap={3} role="status" {...step}>
           <Text as="p">Give this one-time code to {customer.name} only. It expires after 15 minutes.</Text>
           <CodeBlock aria-label="One-time code" code={code} hasLanguageLabel={false} isWrapped width="100%" />
-          <Text as="p">They open <Text weight="semibold">/my/link</Text> on this site, verify their email and enter the code.</Text>
+          <Text as="p">They open <Text weight="semibold">{customerOrigin}/my/link</Text>, verify their email and enter the code.</Text>
         </VStack> : <>
           <Text as="p" color="secondary">Check one of their past POS receipts in person first. Then create a code and give it only to them.</Text>
           {error && <Notice>{error}</Notice>}

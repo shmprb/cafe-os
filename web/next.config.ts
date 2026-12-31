@@ -3,6 +3,19 @@ import { publicAddress } from "./lib/site";
 
 // The address goes into prebuilt pages and headers, so a mistake in it has to stop the build.
 const built = publicAddress() ?? "";
+const role = process.env.CAFE_SITE || "team";
+if (process.env.VERCEL) {
+  const team = publicAddress(process.env.CAFE_TEAM_ORIGIN ?? "");
+  const customer = publicAddress(process.env.CAFE_CUSTOMER_ORIGIN ?? "");
+  if (!team || !customer || team === customer || !built ||
+      (role === "team" ? built !== team : role === "customer" ? built !== customer :
+        role !== "founder" || built === team || built === customer)) {
+    throw new Error("Set the site role and three distinct HTTPS addresses for Maître.");
+  }
+  if (!publicAddress(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "") || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    throw new Error("Set the hosted Supabase URL and publishable key.");
+  }
+}
 if (process.env.CAFE_LISTED && !publicAddress(process.env.CAFE_LISTED)) throw new Error("CAFE_LISTED must be the public https address of the site to list.");
 
 const dev = process.env.NODE_ENV === "development";
@@ -26,9 +39,9 @@ const nextConfig: NextConfig = {
   distDir: process.env.CAFE_NEXT_DIST || ".next",
   cacheComponents: true,
   partialPrefetching: true,
-  env: { CAFE_BUILT_FOR: built },
+  env: { CAFE_BUILT_FOR: built, CAFE_BUILT_SITE: role },
   // Next.js holds a request in memory before a route sees it. Nothing here accepts more than 16 KB.
-  experimental: { proxyClientMaxBodySize: "32kb" },
+  experimental: { proxyClientMaxBodySize: "2mb" },
   devIndicators:false,
   poweredByHeader:false,
   headers: async () => [{

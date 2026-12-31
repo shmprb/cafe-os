@@ -1,6 +1,6 @@
 begin;
 set local search_path = public, extensions;
-select plan(32);
+select plan(46);
 
 create temporary table fixture as
 select gen_random_uuid() as org, gen_random_uuid() as shop, gen_random_uuid() as other_shop,
@@ -47,6 +47,16 @@ select org,coffee,'Filter coffee','Fresh coffee','Drinks',15000,true from fixtur
 union all select org,brownie,'Brownie','Warm brownie','Food',10000,true from fixture
 union all select org,tea,'Masala chai','Paused item','Drinks',6000,false from fixture;
 insert into public.dining_tables(organisation_id,id,outlet_id,label,token) select org,table1,shop,'Table 1',token from fixture;
+
+-- The café QR is public, even without a table or a customer session.
+insert into cafe_private.menu_photos select org, decode('ffd8ffffd9','hex') from fixture;
+select ok(has_function_privilege('anon','public.cafe_scan_menu(uuid)','EXECUTE'),'guests can open the café menu');
+select ok(not has_function_privilege('anon','public.cafe_portal(uuid)','EXECUTE'),'guests cannot read loyalty balances');
+select is(public.cafe_scan_menu(org)->>'photo','/9j//9k=','the café menu includes its uploaded photo') from fixture;
+select is(jsonb_array_length(public.cafe_scan_menu(org)->'menu'),2,'the café menu excludes paused dishes') from fixture;
+select is(public.cafe_scan_menu(gen_random_uuid()),null::jsonb,'unknown codes return no menu');
+insert into public.organisations(id,name,ready) select gen_random_uuid(),'Draft Cafe',false;
+select is(public.cafe_scan_menu(id),null::jsonb,'a draft café has no public menu') from public.organisations where name='Draft Cafe';
 
 -- Owner setup.
 select ok(not has_function_privilege('anon','public.cafe_order_place(text,jsonb,text,uuid)','EXECUTE'),'guests cannot place table orders');
@@ -103,6 +113,19 @@ update fixture set order2=public.cafe_order_update((order2->>'id')::uuid,'cancel
 select is(order2->>'status','cancelled','an unpaid order can be cancelled') from fixture;
 select is(order2->>'reason','Customer left','cancellation reason is saved') from fixture;
 select is(cafe_private.balance(org,customer)->>'pending','40','a cancelled order adds no points') from fixture;
+
+-- An email-verified account can join without a staff code.
+select ok(not has_function_privilege('anon','public.cafe_join_loyalty(uuid,text,text,boolean)','EXECUTE'),'guests cannot enrol');
+select pg_temp.sign_as(outsider, outsider_session, 'aal1') from fixture;
+select throws_ok(format('select public.cafe_join_loyalty(%L,%L,%L,true)',org,'New member','+919000000088'),
+  'P0001','CUSTOMER_JOIN_UNAVAILABLE','a phone number alone cannot claim another account') from fixture;
+select throws_ok(format('select public.cafe_join_loyalty(%L,%L,%L,false)',org,'New member','+919000000089'),
+  'P0001','Confirm your name and agreement to join.','enrolment requires consent') from fixture;
+select is(public.cafe_join_loyalty(org,'New member','+919000000089',true),org,'verified customer joins directly') from fixture;
+select is(public.cafe_portal(org)->'customer'->>'available','0','the new customer starts with zero points') from fixture;
+select is(public.cafe_join_loyalty(org,'New member','+919000000089',true),org,'a retry succeeds') from fixture;
+select is(count(*),1::bigint,'one consent record after retry') from cafe_private.customer_consent_events where actor=auth.uid();
+select is(public.cafe_portal(org)->'customer'->>'pending','0','the other customer’s pending balance stays private') from fixture;
 
 select * from finish();
 rollback;

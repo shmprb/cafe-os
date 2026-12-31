@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { authDestination } from "@/components/auth/destinations";
-import { founderDestination, founderSite, secureSite, sessionCookies, siteAddress } from "../site";
+import { portalNeedsSignIn, customerSite, founderDestination, founderSite, secureSite, sessionCookies, siteAddress } from "../site";
 import { whoIs } from "./who";
 
 const kept = ["cache-control", "expires", "pragma"];
@@ -27,7 +27,7 @@ export async function updateSession(request: NextRequest) {
   if (!url || !key) return response;
 
   const supabase = createServerClient(url, key, {
-    cookieOptions: sessionCookies(founderSite(), secureSite()),
+    cookieOptions: sessionCookies(founderSite(), secureSite(), customerSite()),
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(cookies, headers) {
@@ -51,10 +51,9 @@ export async function updateSession(request: NextRequest) {
     if (currentPath !== "/admin") login.searchParams.set("next", founderDestination(currentPath));
     return carry(response, NextResponse.redirect(login));
   }
-  const gated = portal || /^\/(?:protected|onboarding|auth\/mfa)(?:\/|$)/.test(path);
+  const gated = portalNeedsSignIn(path) || /^\/(?:protected|onboarding|auth\/mfa)(?:\/|$)/.test(path);
   if (!claims && gated) {
     const login = new URL("/auth/login", siteAddress() ?? request.url);
-    if (portal) login.searchParams.set("area", "customer");
     const fallback = portal ? "/my" : /^\/onboarding(?:\/|$)/.test(path) ? "/onboarding" : "/protected";
     if (path === "/auth/mfa") {
       const nested = authDestination(request.nextUrl.searchParams.get("next"), fallback);

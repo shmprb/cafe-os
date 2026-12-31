@@ -6,11 +6,11 @@ export const openDome = "/landing/dome-lifted.webp";
 const size = { width: 1200, height: 900, unoptimized: true };
 
 /** The closed dome, beside the form on wide screens. */
-export function SideStage() {
+export function SideStage({ customer = false }: { customer?: boolean }) {
   return (
     <div className={s.side}>
       <MediaTheme mode="dark">
-        <div className={s.stage}><div className={s.pictures}><Image {...size} alt="" src="/landing/dome-closed.webp" /></div></div>
+        <div className={s.stage}><div className={s.pictures}><Image {...size} alt="" src={customer ? "/landing/coffee.webp" : "/landing/dome-closed.webp"} /></div></div>
       </MediaTheme>
     </div>
   );

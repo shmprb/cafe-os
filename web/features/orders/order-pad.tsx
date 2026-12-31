@@ -108,7 +108,7 @@ function NewCustomer({ cafe, outlet, number, nameField, onAdded }: {
         <VStack gap={0.5}><Text weight="semibold">No customer has this number.</Text><Text color="secondary">Add them to send the order.</Text></VStack>
         <Grid columns={{ minWidth: 220 }} gap={4}>
           <TextInput ref={nameField} label="Customer name" isRequired autoComplete="off" value={name} status={status("name")} onChange={(value) => { setName(limit(value, 100)); settle("name"); }} />
-          <TextInput label="Email" isOptional type="email" autoComplete="off" description="Used to make a code that links their account" value={email} status={status("email")} onChange={(value) => { setEmail(limit(value, 254)); settle("email"); }} />
+          <TextInput label="Email" isOptional type="email" autoComplete="off" description="Use the email they will verify when joining by QR" value={email} status={status("email")} onChange={(value) => { setEmail(limit(value, 254)); settle("email"); }} />
         </Grid>
         <CheckboxInput label="The customer agreed to join the loyalty programme." value={consent} status={status("consent")} onChange={(checked) => { setConsent(checked); settle("consent"); }} />
         {error && <Banner status="error" role="alert" title={error} />}
@@ -233,15 +233,7 @@ export function OrderPad({ cafe, outlet, context, place, say, onStarted, onSent 
               <Text color="secondary">Mobile ending {customer.last4}, {pointsText(customer.available)} available{!customer.linked && ". Account not linked yet"}</Text>
             </VStack>
           )}
-          {answer?.code && (
-            <Card>
-              <VStack gap={1}>
-                <Text color="secondary">Linking code</Text>
-                <Text type="display-3" wordBreak="break-all">{answer.code}</Text>
-                <Text>Show it to the customer. It expires in 15 minutes.</Text>
-              </VStack>
-            </Card>
-          )}
+          {answer?.code && <Text>Ask the customer to scan the café QR, verify their email and join with this mobile number within 15 minutes.</Text>}
           {answer && !customer && <NewCustomer key={number} cafe={cafe} outlet={outlet} number={number} nameField={nameField} onAdded={(created) => keep(number, { customer: created, code: created.code ?? "" })} />}
           <Selector
             ref={tableField} label="Table" size="lg" width="100%" value={tableId || "counter"}

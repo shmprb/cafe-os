@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspace } from "@/lib/workspace";
 import type { Look } from "@/features/marketing/shared";
+import { customerAddress } from "@/lib/site";
 import { CustomerDirectory } from "./directory";
 import { Recovery } from "@/features/transactions/recovery";
 import { Activity } from "@/features/transactions/activity";
@@ -20,7 +21,7 @@ async function OwnerContent({ view }: { view: View }) {
   if (view === "activity") return <Activity cafe={id} key={id} />;
   // The card looks the way the owner set it up in Marketing. Without that answer it stays plain.
   const { data } = await (await createClient()).rpc("cafe_marketing", { c: id });
-  return <CustomerDirectory cafe={id} brand={(data as { brand?: Look } | null)?.brand} name={workspace.cafe.name} rewards={workspace.rewards} key={id} />;
+  return <CustomerDirectory customerOrigin={customerAddress()} cafe={id} brand={(data as { brand?: Look } | null)?.brand} name={workspace.cafe.name} rewards={workspace.rewards} key={id} />;
 }
 
 export function OwnerScreen({ view }: { view: View }) {

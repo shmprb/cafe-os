@@ -41,6 +41,23 @@
 .code path { fill: currentColor; transform-box: fill-box; transform-origin: center; }
 .table:hover .code path { animation: tile .8s ease-in-out calc(var(--i) * .7s) backwards; }
 
+.band { scroll-margin-top: 3rem; }
+.offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 38%;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-6);
+  border-radius: var(--radius-container);
+  color: var(--color-text-primary);
+  background: radial-gradient(70% 70% at 80% 50%, #303136, #0000), #121214;
+}
+.offer img { width: 100%; height: auto; }
+@media (max-width: 420px) {
+  .offer { grid-template-columns: 1fr; }
+  .offer img { max-width: 10rem; justify-self: center; }
+}
+
 .pair { container-type: inline-size; }
 .outlets { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-10); }
 .outlets::before { content: ""; position: absolute; top: 50%; left: 25%; right: 25%; border-top: 2px dashed var(--color-border-emphasized); }

@@ -8,12 +8,13 @@ With the [private demo](../README.md) running, build once from `web` with `npm.c
 
 | Site | Start command | Address |
 | --- | --- | --- |
-| Customer and café team | `npm.cmd run start -- --hostname 127.0.0.1 --port 3331` | [Customer site](http://127.0.0.1:3331/) |
+| Café owners and staff | `npm.cmd run start -- --hostname 127.0.0.1 --port 3000` | [Team sign in](http://127.0.0.1:3000/auth/login) |
+| Customers | `npm.cmd run start:customer` | [Customer sign in](http://customer.localhost:3351/) |
 | Founder | `npm.cmd run start:founder` | [Founder site](http://founder.localhost:3341/) |
 
-Use the exact founder hostname in the browser. It points to this computer and needs no domain registration. The two processes use separate host-only browser cookies and share the same local Supabase sign-in service and business records. You can keep both sites open in one browser. The founder site has no public sign-up or password reset page. An approved account without an authenticator must enrol one before opening the dashboard.
+Use the exact founder hostname in the browser. It points to this computer and needs no domain registration. The three processes use separate host-only browser cookies and share the same local Supabase sign-in service and business records. You can keep all three sites open in one browser. The founder site has no public sign-up or password reset page. An approved account without an authenticator must enrol one before opening the dashboard.
 
-For the existing verification copy, run these start commands in `cafe-os-admin-verify/web` with `$env:CAFE_NEXT_DIST='.checks/sites'` in both windows to reuse the tested build. Keep that copy's own private database running. Stop a foreground process with Ctrl+C. The older preview on port 3311 is a separate project.
+Use the exact customer hostname. Old team links under `/my` and `/auth/login?area=customer` send visitors to the customer site. New table, loyalty and feedback QR codes use that address directly. If you change the ports, set `CAFE_TEAM_ORIGIN` and `CAFE_CUSTOMER_ORIGIN` to the full local addresses in all windows, including Playwright. Stop each process with Ctrl+C.
 
 Before hosting, configure the production hostname, HTTPS, identity isolation and recovery policy. This launcher accepts only a local founder hostname.
 

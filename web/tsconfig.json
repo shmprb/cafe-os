@@ -38,7 +38,9 @@
     ".checks/production/types/**/*.ts",
     ".checks/production/dev/types/**/*.ts",
     ".checks/gate/types/**/*.ts",
-    ".checks/gate/dev/types/**/*.ts"
+    ".checks/gate/dev/types/**/*.ts",
+    ".checks/hosted/types/**/*.ts",
+    ".checks/hosted/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

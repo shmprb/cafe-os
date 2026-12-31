@@ -20,6 +20,7 @@ const kept: Record<string, Record<string, Check>> = {
   "/protected/transactions": { sale: id, claim: id, customer: id },
   "/my": joining,
   "/my/link": joining,
+  "/my/menu": { c: id },
   "/my/order": { c: id, t: (value) => /^[0-9a-f]{32}$/.test(value) },
   "/my/rewards": { c: id, tab: oneOf("available") },
   "/my/history": { c: id },

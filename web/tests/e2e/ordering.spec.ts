@@ -65,7 +65,7 @@ test("customer table QR order reaches staff queue, earns points on payment", asy
   const customerContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
   const portal = await customerContext.newPage();
   await portal.goto(`/my/order?t=${tables[0].token}`);
-  await expect(portal).toHaveURL(new RegExp(`/auth/login\\?area=customer&next=%2Fmy%2Forder%3Ft%3D${tables[0].token}`));
+  await expect(portal).toHaveURL(new RegExp(`/auth/login\\?next=%2Fmy%2Forder%3Ft%3D${tables[0].token}`));
   await customerSignIn(portal, customerEmail);
   await expect(portal).toHaveURL(new RegExp(`/my/order\\?t=${tables[0].token}$`));
   await expect(portal.getByRole("heading", { name: "Order at " + tables[0].label })).toBeVisible();
@@ -180,6 +180,7 @@ test("owner adds a menu item and a table QR code", async ({ page }) => {
   const card = page.getByRole("dialog").filter({ hasText: "Patio 1" });
   await expect(card.locator('[aria-label="QR code for Patio 1"] svg')).toBeVisible();
   const link = await card.getByLabel("Order link for Patio 1").inputValue();
+  expect(new URL(link).origin).toBe(process.env.CAFE_CUSTOMER_ORIGIN ?? "http://customer.localhost:3351");
   expect(link).toMatch(/\/my\/order\?t=[0-9a-f]{32}$/);
   await card.getByRole("button", { name: "Close" }).click();
   await row.getByRole("switch", { name: "Patio 1 takes orders" }).click();

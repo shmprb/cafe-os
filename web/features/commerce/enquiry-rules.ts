@@ -2,7 +2,7 @@ import { MESSAGE_LIMIT, parseEnquiryInput } from "../../lib/validation/enquiry";
 import { isStorable } from "../../lib/validation/typed";
 import { LANDING_PLANS } from "./logic";
 
-export const topics = ["Invitation", "Demo", ...LANDING_PLANS.map((plan) => plan.name), "Support"];
+export const topics = ["Demo", "Plans", ...LANDING_PLANS.map((plan) => plan.name), "Support"];
 /** The saved topic has three values, so the message starts with the words the visitor chose. */
 const opening = (topic: string) => `${topic} — `;
 

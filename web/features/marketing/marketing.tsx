@@ -723,7 +723,7 @@ const empty = {
   Automations: ["No automations yet", "Create one for a birthday, a second visit or a customer who has been away for 30 days."],
   Campaigns: ["No campaigns yet", "Create one to send a message to a group of customers, with a one-use reward if you want."],
 };
-export function Marketing({ cafe, name }: { cafe: string; name: string }) {
+export function Marketing({ cafe, name, customerOrigin }: { cafe: string; name: string; customerOrigin: string }) {
   const [tab, select] = useState<Tab>("Campaigns");
   const [data, set] = useState<Dashboard>();
   const [busy, lock] = useState(false);
@@ -795,10 +795,7 @@ export function Marketing({ cafe, name }: { cafe: string; name: string }) {
   const results = tab === "Results";
   const list =
     d?.campaigns.filter((q) => results || q.recurring === auto) || [];
-  const base =
-    typeof window === "undefined"
-      ? ""
-      : window.location.origin + "/my?c=" + cafe;
+  const base = customerOrigin + "/my?c=" + cafe;
   const b = d?.brand;
   const reviews = d?.referralReviews ?? [];
   const problem = error && <Banner status="error" role="alert" title={error} />;
@@ -912,7 +909,7 @@ export function Marketing({ cafe, name }: { cafe: string; name: string }) {
               </Grid>
             )}
             {tab === "QR codes" && (
-              <PageSection title="QR codes" description="New customers sign in, then enter the invitation code staff give them. Phones can open these links only if this site’s address is reachable from the phone.">
+              <PageSection title="QR codes" description="New customers verify their email and join directly. Phones can open these links only if this site’s address is reachable from the phone.">
                 <Grid columns={{ minWidth: 240, max: 3 }} gap={8}>
                   <Qr title="Join loyalty" use="For the counter and the menu." url={base + "&focus=join"} />
                   <Qr title="Leave feedback" use="Private. Only owners see it." url={base + "&focus=feedback"} />

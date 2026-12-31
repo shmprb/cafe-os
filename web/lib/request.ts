@@ -7,7 +7,7 @@ type Refusal = { status: 400 | 403 | 413; code: "INVALID_REQUEST" | "ORIGIN_REFU
  * Another site cannot forge the origin. The size is counted as the body is read,
  * because a sender can leave the declared length out. next.config.ts limits what is held before that.
  */
-export async function readJson(request: Request, limit: number): Promise<{ body: unknown } | Refusal> {
+export async function readJson(request: Request, limit: number): Promise<{ body: unknown; size: number } | Refusal> {
   const invalid = { status: 400, code: "INVALID_REQUEST" } as const;
   const large = { status: 413, code: "REQUEST_TOO_LARGE" } as const;
   const expected = siteAddress() ?? new URL(request.url).protocol + "//" + request.headers.get("host");
@@ -21,7 +21,7 @@ export async function readJson(request: Request, limit: number): Promise<{ body:
     let text = "", size = 0;
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) return { body: JSON.parse(text + decoder.decode()) };
+      if (done) return { body: JSON.parse(text + decoder.decode()), size };
       size += value.byteLength;
       if (size > limit) {
         await reader.cancel();

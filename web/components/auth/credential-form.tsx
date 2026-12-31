@@ -27,7 +27,7 @@ function Other({ children, href, link }: { children: ReactNode; href: string; li
   return <Text as="p" color="secondary">{children} <Link href={href}>{link}</Link></Text>;
 }
 
-export function CredentialForm({ mode, destination, initialKind }: { mode: Mode; destination: string; initialKind?: string }) {
+export function CredentialForm({ mode, destination, initialKind, otherLogin }: { mode: Mode; destination: string; initialKind?: string; otherLogin?: string }) {
   const hydrated = useHydrated();
   const [phase, setPhase] = useState<"initial" | "invite" | "code">("initial");
   const [otpLogin, setOtpLogin] = useState(false);
@@ -42,10 +42,11 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
   const [error, setError] = useState("");
   const [kind, setKind] = useState(initialKind === "staff" ? "staff" : "owner");
   const signingUp = mode === "signup";
-  const step = phase === "initial" ? 0 : phase === "invite" ? 1 : 2;
+  const staff = kind === "staff";
+  const step = phase === "initial" ? 0 : phase === "invite" || !staff ? 1 : 2;
   const title = phase === "invite" ? "Enter your invitation code" : phase === "code" ? "Check your email" : {
     login: "Sign in",
-    customer: "See your points and rewards",
+    customer: "Sign in or create an account",
     signup: "Create your account",
     recovery: "Reset your password",
   }[mode];
@@ -57,21 +58,19 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
       : <>We sent a six-digit code to {recipient}.</>)
     : {
       login: "For restaurant owners and staff.",
-      customer: "We email you a six-digit code to sign in. There is no password.",
-      signup: "Maître is by invitation. Use the email address your invitation was sent to and keep the code ready for the next step.",
+      customer: "Enter your email to receive a six-digit code. Use the same address each time you sign in.",
+      signup: "We’ll email you a six-digit code to verify your address.",
       recovery: "We email you a six-digit code, then you choose a new password. Owners also need their authenticator app.",
     }[mode];
   const codeGuidance = mode === "recovery"
     ? "The code expires and works once. If it is refused, request a new one. Lost your authenticator? Contact Maître so we can confirm who you are. Never share codes or setup keys."
-    : signingUp
-      ? "The code expires and works once. Invitations expire too. If yours has, ask the restaurant owner or Maître for a replacement invitation."
-      : "The code expires and works once. If it is refused, check the email address and request a new one. Never share it, even with restaurant staff.";
+    : "The code expires and works once. If it is refused, check the email address and request a new one. Never share it, even with restaurant staff.";
   const primaryLabel = phase === "code"
     ? "Verify email code"
     : phase === "invite"
       ? "Create account"
       : signingUp
-        ? "Continue"
+        ? staff ? "Continue" : "Email me a code"
         : mode === "login" && !otpLogin ? "Sign in" : "Email me a code";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -89,7 +88,7 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
         [mobile, signingUp && !phone.ok && phone.error],
         [password, usesPassword && passwordProblem(password, signingUp)],
       )) return;
-      if (signingUp) {
+      if (signingUp && staff) {
         setError("");
         setPhase("invite");
         return;
@@ -137,17 +136,19 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
           options: { data: { full_name: fullName.value.trim(), mobile: phone.mobile } },
         });
         if (error) throw error;
-        try {
-          sessionStorage.setItem("cafe-os:invite", JSON.stringify({ code: invitation, email: address, kind }));
-        } catch {
-          // This browser keeps nothing between pages: the next one asks for the code again.
+        if (staff) {
+          try {
+            sessionStorage.setItem("cafe-os:invite", JSON.stringify({ code: invitation, email: address, kind }));
+          } catch {
+            // The staff member can enter the invitation again during setup.
+          }
         }
         if (data.session) {
-          window.location.replace(joinPath);
-          return;
+          await auth.signOut({ scope: "local" });
+          throw new Error("Email verification is unavailable. Contact Maître for help.");
         }
       } else if (mode === "customer") {
-        const { error } = await auth.signInWithOtp({ email: address });
+        const { error } = await auth.signInWithOtp({ email: address, options: { shouldCreateUser: true } });
         if (error) throw error;
       } else {
         const { error } = await auth.resetPasswordForEmail(address);
@@ -160,7 +161,7 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
     } catch (err) {
       const raw = err instanceof Error ? err.message : "";
       if (phase === "code") {
-        const context: AuthErrorContext = mode === "recovery" ? "recovery" : mode === "signup" ? "invite" : "code";
+        const context: AuthErrorContext = mode === "recovery" ? "recovery" : mode === "signup" && staff ? "invite" : "code";
         setError(authFailureMessage(raw, context));
       } else {
         setError(credentialFailureMessage(raw));
@@ -173,12 +174,18 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
   return (
     <AuthCard
       title={title} description={description}
-      before={signingUp && <Steps label="Creating your account" names={["Your details", "Invitation", "Email code"]} now={step} />}
+      before={signingUp && <Steps label="Creating your account" names={staff ? ["Your details", "Invitation", "Email code"] : ["Your details", "Email code"]} now={step} />}
     >
       <form method="post" noValidate onSubmit={submit}>
         <FormLayout defaultOptionality="required">
           {phase === "initial" && (
             <>
+              {signingUp && (
+                <RadioList label="Account type" htmlName="kind" orientation="horizontal" value={kind} onChange={(value: string) => setKind(value)}>
+                  <RadioListItem label="Owner" value="owner" />
+                  <RadioListItem label="Staff" value="staff" />
+                </RadioList>
+              )}
               {signingUp && <TextInput id={fullName.id} label="Full name" htmlName="full_name" isRequired autoComplete="name" value={fullName.value} onChange={fullName.change} status={fullName.status} />}
               <EmailField field={email} />
               {signingUp && <MobileField field={mobile} dial={dial} onDialChange={setDial} />}
@@ -188,13 +195,9 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
           )}
           {phase === "invite" && (
             <>
-              <RadioList label="Invitation type" htmlName="kind" orientation="horizontal" value={kind} onChange={(value: string) => setKind(value)}>
-                <RadioListItem label="Owner" value="owner" />
-                <RadioListItem label="Staff" value="staff" />
-              </RadioList>
               <TextInput
                 id={inviteCode.id} label="Invitation code" htmlName="invite" isRequired hasAutoFocus autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
-                description={`Paste all 64 characters. ${kind === "staff" ? "The restaurant owner" : "Maître"} gave you this code. Next, we email you a separate six-digit code.`}
+                description="Paste the 64-character code from the restaurant owner. Next, we email you a separate six-digit code."
                 value={inviteCode.value} onChange={inviteCode.change} status={inviteCode.status}
               />
             </>
@@ -223,11 +226,11 @@ export function CredentialForm({ mode, destination, initialKind }: { mode: Mode;
       <VStack gap={1}>
         {mode === "login" && (
           <>
-            <Other href={signUpDestination(destination)} link="Create your account">Have an invitation?</Other>
-            <Other href="/auth/login?area=customer" link="Customer sign in">Collecting points?</Other>
+            <Other href={signUpDestination(destination)} link="Create your account">New to Maître?</Other>
+            {otherLogin && <Other href={otherLogin} link="Customer sign in">Collecting points?</Other>}
           </>
         )}
-        {mode === "customer" && <Other href="/auth/login" link="Team sign in">Work at the restaurant?</Other>}
+        {mode === "customer" && otherLogin && <Other href={otherLogin} link="Team sign in">Work at the restaurant?</Other>}
         {signingUp && <Other href="/auth/login" link="Back to sign in">Already have an account?</Other>}
         {mode === "recovery" && <Other href="/auth/login" link="Back to sign in">Remembered it?</Other>}
       </VStack>

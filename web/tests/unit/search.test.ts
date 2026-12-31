@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listing, questions, structuredData } from "../../features/commerce/listing";
-import { listedAddress, publicAddress, rightAddress, routeAllowed, sessionCookies, siteAddress } from "../../lib/site";
+import { browserSite, listedAddress, publicAddress, rightAddress, routeAllowed, sessionCookies, siteAddress, validSiteHost } from "../../lib/site";
 
 /** Runs with these settings only, then puts the old ones back. */
 async function withSettings(settings: Record<string, string | undefined>, run: () => unknown) {
@@ -14,6 +14,27 @@ async function withSettings(settings: Record<string, string | undefined>, run: (
   apply(settings);
   try { await run(); } finally { apply(before); }
 }
+
+test("hosted sign-in uses the configured site and rejects cross-site requests", async () => {
+  const team = "https://team.vercel.app";
+  const customer = "https://customer.vercel.app";
+  const founder = "https://founder.vercel.app";
+  for (const [role, origin] of Object.entries({ founder, customer, team })) {
+    await withSettings({
+      CAFE_SITE: role, CAFE_ORIGIN: origin, CAFE_CUSTOMER_ORIGIN: customer,
+      CAFE_BUILT_SITE: role, CAFE_BUILT_FOR: origin,
+    }, () => {
+      const host = new URL(origin).host;
+      assert.equal(browserSite(host), role);
+      assert.equal(validSiteHost(host), true);
+      assert.equal(validSiteHost("customer.vercel.app"), role === "customer");
+      if (role === "founder") {
+        assert.equal(validSiteHost("team.vercel.app"), false);
+        assert.equal(validSiteHost("founder.localhost:3341"), false);
+      }
+    });
+  }
+});
 
 test("only a named HTTPS address counts as public", () => {
   for (const [value, address] of [

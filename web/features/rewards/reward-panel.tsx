@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Pencil } from "lucide-react";
+import { Link } from "@astryxdesign/core/Link";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -20,7 +21,7 @@ import { previewPoints } from "@/features/checkout/logic";
 import { Rolling } from "@/features/commerce/rolling";
 import { EditDialog, problem, report, useEditor, useSave } from "@/features/owner/manage";
 import s from "@/features/owner/objects.module.css";
-import { call, callOnce, type Reward } from "@/lib/api";
+import { call, callOnce, type MenuItem, type Reward } from "@/lib/api";
 import { RewardFields, rewardParams, rewardProblems, type RewardProblems } from "./reward-fields";
 import { foodPicture } from "./picture";
 
@@ -33,11 +34,13 @@ function Plate({ item }: { item: string }) {
   return art ? <img src={`/landing/${art}.webp`} width={480} height={480} alt="" /> : <Dome size={88} />;
 }
 
-export function RewardPanel({ cafe, rewards, rate }: { cafe: string; rewards: Reward[]; rate: number }) {
+export function RewardPanel({ cafe, rewards, rate, menu, photo }: { cafe: string; rewards: Reward[]; rate: number; menu: MenuItem[]; photo: string | null }) {
   const editor = useEditor<Reward>();
   const { run, save, busy, locked, rowClass, error, setError } = useSave();
   const [problems, setProblems] = useState<RewardProblems>({});
   const editing = editor.record;
+  const available = menu.filter((item) => item.active);
+  const canAdd = available.length > 0 || Boolean(photo);
   const list = [...rewards].sort((a, b) => a.cost - b.cost);
 
   function open(reward: Reward | null) {
@@ -59,8 +62,9 @@ export function RewardPanel({ cafe, rewards, rate }: { cafe: string; rewards: Re
   return (
     <VStack gap={8}>
       <PageHeader title="Rewards">
-        <Button label="Add reward" variant="primary" isDisabled={locked} onClick={() => open(null)} />
+        <Button label="Add reward" variant="primary" isDisabled={locked || !canAdd} onClick={() => open(null)} />
       </PageHeader>
+      {!canAdd && <Text as="p">Add an available item under <Link href="/protected/owner/menu">Menu</Link> to offer it as a reward.</Text>}
       <PageSection title="Earning points">
         <EarnRate key={rate} rate={rate} busy={Boolean(busy)} saving={busy === "rate"} save={(value) => void run("rate", () => call("cafe_set_earn_rate", { p_cafe: cafe, p_rate: value }), "Earn rate saved.")} />
       </PageSection>
@@ -89,7 +93,7 @@ export function RewardPanel({ cafe, rewards, rate }: { cafe: string; rewards: Re
         ) : <EmptyState title="No rewards yet" description="Add one and customers can ask for it at checkout once they have the points." />}
       </PageSection>
       <EditDialog title={editing ? "Edit " + editing.item : "Add a reward"} save="Save reward" isOpen={editor.isOpen} saving={busy === "save"} busy={Boolean(busy)} error={error} onSubmit={submit} onClose={editor.close}>
-        <RewardFields key={editor.key} reward={editing ?? undefined} problems={problems} />
+        <RewardFields menu={available} photo={photo} key={editor.key} reward={editing ?? undefined} problems={problems} />
       </EditDialog>
     </VStack>
   );

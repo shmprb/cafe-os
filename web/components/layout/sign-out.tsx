@@ -7,10 +7,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { SideNavItem } from "@astryxdesign/core/SideNav";
 import { createClient } from "@/lib/supabase/client";
-import { founderHost } from "@/lib/site";
+import { browserSite } from "@/lib/site";
 
 /** Signs out on this device. `nav` draws it as a row in the side navigation. */
-export function SignOut({ customer = false, nav = false }: { customer?: boolean; nav?: boolean }) {
+export function SignOut({ nav = false }: { nav?: boolean }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
 
@@ -36,7 +36,7 @@ export function SignOut({ customer = false, nav = false }: { customer?: boolean;
         if (key.startsWith("cafe-os:")) localStorage.removeItem(key);
       }
     } finally {
-      window.location.replace(window.location.hostname === founderHost ? "/sign-in" : customer ? "/auth/login?area=customer" : "/auth/login");
+      window.location.replace(browserSite(window.location.hostname) === "founder" ? "/sign-in" : "/auth/login");
     }
   }
 

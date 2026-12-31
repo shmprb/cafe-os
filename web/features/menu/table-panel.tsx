@@ -48,6 +48,7 @@ export function TablePanel({ cafe, name, outlets, tables, origin }: { cafe: stri
   const [created, setCreated] = useState("");
   const card = useEditor<DiningTable>();
   const [only, setOnly] = useState("");
+  const cafeUrl = `${origin}/my/menu?c=${cafe}`;
   const url = (table: DiningTable) => `${origin}/my/order?t=${table.token}`;
   const place = (table: DiningTable) => outlets.find((outlet) => outlet.id === table.outlet_id)?.name ?? table.outlet;
   const takesOrders = (table: DiningTable) => table.active && active.some((outlet) => outlet.id === table.outlet_id);
@@ -78,6 +79,20 @@ export function TablePanel({ cafe, name, outlets, tables, origin }: { cafe: stri
           {active.length > 0 && <Button label="Add table" variant="primary" isDisabled={locked} onClick={() => open(null)} />}
         </HStack>
       </PageHeader>
+      <PageSection title="Café QR code" description="Display this code at the counter. Customers can browse the menu and sign in to see their points.">
+        <HStack gap={4} wrap="wrap" vAlign="center">
+          <div style={{ width: 180, background: "white", color: "black" }}>
+            <TableQr url={cafeUrl} label={name} />
+          </div>
+          <VStack gap={2}>
+            <Text weight="semibold">{name}</Text>
+            <HStack gap={2} wrap="wrap">
+              <Button label="Print café QR" onClick={() => print("cafe")} />
+              <Button label="Open customer menu" href={cafeUrl} />
+            </HStack>
+          </VStack>
+        </HStack>
+      </PageSection>
       {!active.length && <Banner status="info" title="Tables belong to an active outlet" description="Add an outlet or make one active, then come back." endContent={<Button label="Open Outlets" size="sm" href="/protected/owner/outlets" />} />}
       {!tables.length && active.length > 0 && <EmptyState headingLevel={2} title="No tables yet" description="Add one and its card is ready to print." />}
       {outlets.map((outlet) => {
@@ -116,7 +131,17 @@ export function TablePanel({ cafe, name, outlets, tables, origin }: { cafe: stri
         {card.record && <TableCard cafe={name} place={place(card.record)} table={card.record} url={url(card.record)} />}
       </QrDialog>
       {hydrated && createPortal(
-        <div className="print-cards">{printed.map((table) => <div className="print-card" key={table.id}><TableCard cafe={name} place={place(table)} table={table} url={url(table)} /></div>)}</div>,
+        <div className="print-cards">
+          {only === "cafe" && <div className="print-card">
+            <Card padding={6}>
+              <VStack gap={3}>
+                <Text type="display-3">{name}</Text>
+                <TableQr url={cafeUrl} label={name} />
+                <Text type="large" weight="semibold">Scan for our menu and your points</Text>
+              </VStack>
+            </Card>
+          </div>}
+          {printed.map((table) => <div className="print-card" key={table.id}><TableCard cafe={name} place={place(table)} table={table} url={url(table)} /></div>)}</div>,
         document.body,
       )}
     </VStack>

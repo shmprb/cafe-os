@@ -5,25 +5,35 @@ import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { problem, rupeeProblem } from "@/features/owner/manage";
-import type { Reward } from "@/lib/api";
+import type { MenuItem, Reward } from "@/lib/api";
 import { limit } from "@/lib/validation/typed";
 
-const items = [
-  "Cookie", "Cappuccino", "Premium coffee", "Espresso", "Latte", "Cold coffee",
-  "Tea", "Hot chocolate", "Sandwich", "Muffin", "Pastry", "Brownie", "Croissant", "Lemonade",
-];
+import { money } from "@/components/loyalty/format";
+import { Text } from "@astryxdesign/core/Text";
 
 export type RewardProblems = { item?: string; size?: string; cost?: string; minimum?: string };
 
 /** Submits with its form as `item`, `size`, `cost` and `minimum`. Check them with `rewardProblems`. */
-export function RewardFields({ reward, problems = {} }: { reward?: Reward; problems?: RewardProblems }) {
+export function RewardFields({ reward, problems = {}, menu, photo }: { reward?: Reward; problems?: RewardProblems; menu: MenuItem[]; photo: string | null }) {
+  const items = [...new Set(menu.map((entry) => entry.name))];
+  if (reward && !items.includes(reward.item)) items.unshift(reward.item);
   const [item, setItem] = useState<string | undefined>(reward?.item);
   const [size, setSize] = useState(reward?.size ?? "");
   const [cost, setCost] = useState<number | null>(reward?.cost ?? null);
   const [minimum, setMinimum] = useState<number | null>(reward ? reward.minimum / 100 : null);
   return (
     <>
-      <Selector label="Item" isRequired htmlName="item" width="100%" value={item} options={reward && !items.includes(reward.item) ? [reward.item, ...items] : items} placeholder="Select a food or drink" status={problem(problems.item)} onChange={(value) => setItem(value ?? undefined)} />
+      {photo && <details open={!items.length}>
+        <summary>View your menu photo</summary>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={"data:image/jpeg;base64," + photo} alt="Uploaded menu" style={{ width: "100%" }} />
+      </details>}
+      {items.length ? (
+        <Selector label="Item" isRequired htmlName="item" width="100%" value={item} options={items} placeholder="Choose from your menu" status={problem(problems.item)} onChange={(value) => setItem(value ?? undefined)} />
+      ) : (
+        <TextInput label="Item from your menu photo" isRequired htmlName="item" value={item ?? ""} status={problem(problems.item)} onChange={(value) => setItem(limit(value, 100))} />
+      )}
+      {menu.filter((entry) => entry.name === item).map((entry) => <Text key={entry.id} color="secondary">{entry.category} · {money(entry.price)}</Text>)}
       <TextInput label="Size or portion" isRequired htmlName="size" value={size} placeholder="Regular, Half plate, 250 ml" autoComplete="off" status={problem(problems.size)} onChange={(value) => setSize(limit(value, 30))} />
       <NumberInput label="Cost in points" isRequired isIntegerOnly hasClear htmlName="cost" value={cost} status={problem(problems.cost)} onChange={setCost} onEntryErrorChange={(wrong) => { if (wrong) setCost(null); }} />
       <NumberInput label="Minimum bill before GST (₹)" isRequired hasClear htmlName="minimum" step={0.01} value={minimum} status={problem(problems.minimum)} onChange={setMinimum} onEntryErrorChange={(wrong) => { if (wrong) setMinimum(null); }} />

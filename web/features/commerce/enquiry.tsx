@@ -13,7 +13,7 @@ import { limit } from "@/lib/validation/typed";
 import { blank, checkEnquiry, failureAdvice, limits, topics, type Field } from "./enquiry-rules";
 
 export function Enquiry() {
-  const [topic, choose] = useState("Invitation");
+  const [topic, choose] = useState("Demo");
   const [values, setValues] = useState(blank);
   const [wrong, setWrong] = useState<Partial<Record<Field, string>>>({});
   const [sending, setSending] = useState(false);
@@ -70,7 +70,7 @@ export function Enquiry() {
     setSending(false);
     if (!reply?.ok) return setNotice({ status: "error", title: failureAdvice(reply?.status) });
     setValues(blank);
-    choose("Invitation");
+    choose("Demo");
     setNotice({ status: "success", title: "Message saved." });
   }
 

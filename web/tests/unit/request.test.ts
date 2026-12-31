@@ -15,11 +15,11 @@ function pieces(...parts: (string | Uint8Array)[]) {
 }
 
 test("a request from this site's own pages is read, however it is cut up", async () => {
-  assert.deepEqual(await readJson(post('{"op":"x"}'), 100), { body: { op: "x" } });
-  assert.deepEqual(await readJson(post('{"op":"x"}', { "content-type": "Application/JSON; charset=utf-8" }), 100), { body: { op: "x" } });
+  assert.deepEqual(await readJson(post('{"op":"x"}'), 100), { body: { op: "x" }, size: 10 });
+  assert.deepEqual(await readJson(post('{"op":"x"}', { "content-type": "Application/JSON; charset=utf-8" }), 100), { body: { op: "x" }, size: 10 });
   const whole = new TextEncoder().encode('{"name":"Maître ₹ क"}');
   for (let cut = 1; cut < whole.length; cut++)
-    assert.deepEqual(await readJson(post(pieces(whole.slice(0, cut), whole.slice(cut))), 100), { body: { name: "Maître ₹ क" } });
+    assert.deepEqual(await readJson(post(pieces(whole.slice(0, cut), whole.slice(cut))), 100), { body: { name: "Maître ₹ क" }, size: whole.length });
 });
 
 test("other sites, other formats, oversized and broken bodies are refused", async () => {

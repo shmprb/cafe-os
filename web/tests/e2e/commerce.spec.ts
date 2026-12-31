@@ -60,7 +60,7 @@ test("public landing is responsive, runs the real checkout demo without writes a
   expect(new URL(page.url()).pathname).toBe("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/regulars/i);
   await expect(page.getByRole("link", { name: "Sign in", exact: true }).first()).toHaveAttribute("href", "/auth/login");
-  await expect(page.getByText(/invite-only/i).first()).toBeVisible();
+  await expect(page.getByText(/Owners can sign up with a verified email/i).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: /Sample monthly prices/i })).toBeVisible();
   await expect(page.getByText("₹999").first()).toBeVisible();
   await expect(page.getByText("₹1,999").first()).toBeVisible();
@@ -69,7 +69,7 @@ test("public landing is responsive, runs the real checkout demo without writes a
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(mobileOverflow).toBe(false);
-  await expect(page.getByRole("link", { name: "Request an invitation" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create your account" }).first()).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
 
   const question = page.getByRole("button", { name: "Do I need to replace my POS?" });
@@ -109,16 +109,16 @@ test("public landing is responsive, runs the real checkout demo without writes a
 
   const email = `commerce-${randomUUID().slice(0, 8)}@example.test`;
   const form = page.getByRole("form", { name: "Contact the founder" });
-  await expect(form.getByRole("combobox", { name: "Topic" })).toHaveText("Invitation");
+  await expect(form.getByRole("combobox", { name: "Topic" })).toHaveText("Demo");
   await form.getByLabel("Your name").fill("Fictional Café Owner");
   await form.getByLabel("Email address").fill(email);
   await form.getByLabel("Restaurant name").fill("Fictional Landing Café");
   await form.getByLabel("Phone").fill("+919000000010");
-  await form.getByLabel("Message").fill("Please share an invitation for a fictional café rehearsal.");
+  await form.getByLabel("Message").fill("Please arrange a demo for a fictional café rehearsal.");
   await form.getByRole("button", { name: "Send message" }).click();
   await expect(page.getByText(/Message saved\./i)).toBeVisible();
   const stored = await fixtureRows("select topic, name, status from cafe_commerce.enquiries where email=$1", [email]);
-  expect(stored).toEqual([{ topic: "invitation", name: "Fictional Café Owner", status: "new" }]);
+  expect(stored).toEqual([{ topic: "demo", name: "Fictional Café Owner", status: "new" }]);
 
   const bad = await page.evaluate(async () => {
     const response = await fetch("/api/enquiry", {

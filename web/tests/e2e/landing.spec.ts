@@ -156,6 +156,24 @@ test("the order ticket moves through every step and starts again", async ({ page
   }
 });
 
+test("section links work across navigation layouts", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  for (const width of [1440, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width < 768) await expect(menu).toBeVisible();
+    else await expect(menu).toBeHidden();
+    for (const name of ["Marketing", "Pricing"]) {
+      if (width < 768) await menu.click();
+      await page.getByRole("link", { name, exact: true }).click();
+      const id = name.toLowerCase();
+      await expect(page).toHaveURL(new RegExp(`#${id}$`));
+      await expect(page.locator(`#${id} h2`)).toBeInViewport();
+    }
+  }
+});
+
 test("a plan link chooses its topic and an enquiry recovers from a failed save", async ({ page }) => {
   const bodies: Record<string, string>[] = [];
   let status = 503;
@@ -210,7 +228,12 @@ test("text and controls fit phone, tablet and desktop widths", async ({ page }) 
       }).map((element) => `${element.tagName}: ${element.textContent?.slice(0, 40)}`));
     expect(cut, `cut off at ${width}`).toEqual([]);
     const short = await page.locator("#demo span, #outlets span").evaluateAll((all) =>
-      all.filter((element) => element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).textOverflow === "ellipsis").map((element) => element.textContent));
+      all.filter((element) => {
+        const style = getComputedStyle(element);
+        // The compact stepper keeps a one-pixel label for screen readers.
+        if (element.clientWidth <= 1 && element.clientHeight <= 1) return false;
+        return element.scrollWidth > element.clientWidth + 1 && style.textOverflow === "ellipsis";
+      }).map((element) => element.textContent));
     expect(short, `shortened at ${width}`).toEqual([]);
   }
 });
@@ -270,7 +293,7 @@ test("keyboard focus stays visible and survives sending the form", async ({ page
   const form = page.getByRole("form", { name: "Contact the founder" });
   await form.getByLabel("Your name").fill("Fictional Owner");
   await form.getByLabel("Email address").fill("owner@example.test");
-  await form.getByLabel("Message").fill("Please share a fictional invitation.");
+  await form.getByLabel("Message").fill("Please arrange a fictional demo.");
   await page.keyboard.press("Tab");
   const send = form.getByRole("button");
   await expect(send).toBeFocused();

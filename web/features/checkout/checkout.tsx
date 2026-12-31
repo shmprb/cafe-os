@@ -76,7 +76,7 @@ function Countdown({ expires }: { expires: string }) {
   );
 }
 
-export function Checkout({ workspace }: { workspace: Workspace }) {
+export function Checkout({ workspace, customerOrigin }: { workspace: Workspace; customerOrigin: string }) {
   const cafe = workspace.cafe;
   const outlets = workspace.outlets.filter((outlet) => outlet.active);
   const storageKey = `cafe-os:checkout:${workspace.user}:${cafe?.id}`;
@@ -554,11 +554,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
       {stacked && balances}
       {customer.code && (
         <Card>
-          <VStack gap={2}>
-            <Text color="secondary">Linking code</Text>
-            <Text type="display-3" wordBreak="break-all">{customer.code}</Text>
-            <Text as="p">Show this to {firstName} in person. It works once and expires in 15 minutes. They open <Link href="/my/link">/my/link</Link>, verify their email and enter it. After that they can approve rewards on their phone.</Text>
-          </VStack>
+          <Text as="p">Ask {firstName} to open <Link href={customerOrigin + "/my/menu?c=" + cafe.id}>the café menu</Link>, verify their email and join with this mobile number within 15 minutes.</Text>
         </Card>
       )}
       <BillOrders asked={asked} name={firstName ?? ""} problem={problems.orders} isDisabled={locked && asked.isAnswered} field={ordersField} />
@@ -648,7 +644,7 @@ export function Checkout({ workspace }: { workspace: Workspace }) {
               <VStack gap={4}>
                 <Grid columns={{ minWidth: 220 }} gap={4}>
                   <TextInput ref={nameField} label="Customer name" isRequired hasAutoFocus autoComplete="off" value={name} isDisabled={working} status={status("name")} onChange={(value) => { setName(limit(value, 100)); settle("name"); }} />
-                  <TextInput ref={emailField} label="Email" isOptional type="email" autoComplete="off" description="Used to make a code that links their account" value={email} isDisabled={working} status={status("email")} onChange={(value) => { setEmail(limit(value, 254)); settle("email"); }} />
+                  <TextInput ref={emailField} label="Email" isOptional type="email" autoComplete="off" description="Use the email they will verify when joining by QR" value={email} isDisabled={working} status={status("email")} onChange={(value) => { setEmail(limit(value, 254)); settle("email"); }} />
                 </Grid>
                 <Card variant="muted">
                   <VStack gap={2}>

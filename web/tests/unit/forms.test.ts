@@ -106,7 +106,7 @@ test("each enquiry problem is shown on its own field and nothing is sent", () =>
   for (const field of ["name", "cafe_name", "message"] as const)
     assert.match(checkEnquiry("Demo", { ...visitor, [field]: "Fictional name \ud83c" }).wrong?.[field] ?? "", /cannot be saved/);
   assert.equal(checkEnquiry("Demo", { ...visitor, phone: "(080) 2222 3333" }).enquiry?.phone, "080 2222 3333");
-  assert.deepEqual(["Invitation", "Demo", "Support", "Multi-outlet"].map((topic) => checkEnquiry(topic, visitor).enquiry?.topic), ["invitation", "demo", "support", "invitation"]);
+  assert.deepEqual(["Plans", "Demo", "Support", "Multi-outlet"].map((topic) => checkEnquiry(topic, visitor).enquiry?.topic), ["invitation", "demo", "support", "invitation"]);
 });
 
 test("only a lost reply is blamed on the connection", () => {

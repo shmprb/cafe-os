@@ -1,6 +1,6 @@
 # Maître
 
-Founders use a [separate local website](docs/super-admin.md) at [founder.localhost:3341](http://founder.localhost:3341/). The customer and café team website does not serve the founder console or inbox.
+Founders use a [separate local website](docs/super-admin.md) at [founder.localhost:3341](http://founder.localhost:3341/). Customers use [their own site](http://customer.localhost:3351/) for rewards and table orders. Owners and staff sign in at [the team site](http://127.0.0.1:3000/auth/login).
 
 Open **Marketing** in the owner workspace for loyalty cards, feedback, Google review links, referral vouchers, QR codes, messaging channels, automated offers and results. Run `npm.cmd run marketing -- --watch` from web alongside the local site for scheduled offers. See [marketing setup](docs/marketing.md). External messages stay local in preview.
 
@@ -21,12 +21,15 @@ Set-Location .\web
 npm.cmd ci
 npm.cmd run local:start
 npm.cmd run demo:seed
-npm.cmd run dev -- --hostname 127.0.0.1
+npm.cmd run build
+npm.cmd run start -- --hostname 127.0.0.1 --port 3000
 ```
+
+In a second PowerShell window in the same web folder, run `npm.cmd run start:customer`. Both sites use the same build. See [local sites](docs/super-admin.md) for the founder launcher and custom addresses.
 
 Startup checks the published addresses, applies outstanding database updates and creates the public app settings in `.env.local`. Keep the separate, ignored `.env.<project>-private.local` file private and together with its local volume. Losing it prevents reuse of that volume. The sample loader can be run again after interruption. It preserves existing users and sales. `npm.cmd run local:check` tells you if the database is missing an update or no longer matches this copy of the project. See [private setup checks](docs/pilot-readiness.md#check-the-local-environment) if startup fails.
 
-Open [Maître](http://127.0.0.1:3000/auth/login). Use the fictional team password `LocalCafeDemo26!`. An owner sets up a two-step authenticator the first time. Choose **Customer sign in**, enter the customer email and read the six-digit code from the [local mail inbox](http://127.0.0.1:54324).
+Open [Maître](http://127.0.0.1:3000/auth/login). Use the fictional team password `LocalCafeDemo26!`. An owner sets up a two-step authenticator the first time. Open [Customer sign in](http://customer.localhost:3351/auth/login), enter the customer email and read the six-digit code from the [local mail inbox](http://127.0.0.1:54324).
 
 | Email | Role |
 |---|---|
@@ -52,7 +55,7 @@ When an order is marked paid, Maître records a loyalty sale for the order total
 
 ### Invite an owner
 
-From the web directory, run `npm.cmd run pilot:invite -- new.owner@example.com` on the local fictional stack. Treat the returned 48-hour code as private. On the team sign-in page choose **Create your account**, enter a fictional full name, invited email, mobile number and password, then select **Continue**. Under **Invitation type** choose **Owner**, paste the invitation code and select **Create account**. Enter the separate six-digit code from the local inbox and select **Verify email code**. The owner chooses the café and outlet, confirms the rate, sets a reward and enables checkout.
+Choose **Create your account** on the team site. Select **Owner**, enter your full name, email, mobile number and password, then choose **Email me a code**. Enter the six-digit code from the local inbox and select **Verify email code**. Set up your authenticator, name the café and outlet, confirm the rate, add a reward and activate loyalty.
 
 ### Run the checks
 
@@ -80,7 +83,7 @@ npm.cmd run build
 if ($LASTEXITCODE -eq 0) { npm.cmd run start -- --hostname 127.0.0.1 --port 3000 }
 ```
 
-For the founder tests, start `npm.cmd run start:founder` in a second window from the same `web` folder after building. Use the same build directory in both windows. Once both sites are ready, run the following from `web` in another PowerShell window. Setting `CAFE_TEST_URL` tells Playwright where the customer site runs. The founder tests use port 3341 by default.
+Start `npm.cmd run start:customer` and `npm.cmd run start:founder` in separate windows from the same `web` folder after building. Use the same build directory in all three windows. Once the sites are ready, run the following from `web` in another PowerShell window. Setting `CAFE_TEST_URL` tells Playwright where the team site runs. The founder tests use port 3341 by default.
 
 ```powershell
 $env:CAFE_TEST_URL = 'http://127.0.0.1:3000'

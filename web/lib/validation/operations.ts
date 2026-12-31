@@ -24,11 +24,11 @@ const operations:Record<string,z.ZodRawShape>={
  founder_crm:{},founder_enquiry_update:{eid:id,new_status:z.enum(['new','in_review','resolved']),note:words.max(600)},
  founder_business_review:{c,new_status:z.enum(['pending','reviewed','needs_changes']),note:words.max(600),profile_version:z.iso.datetime({offset:true})},
  founder_simulation_opt_in:{c,enabled:z.boolean()},
- workspace:{},open_workspace:{code,cafe_name:text,outlet_name:text,mode,rate},accept_invite:{p_code:code},team:{c},
+ workspace:{},open_workspace:{cafe_name:text,outlet_name:text,mode,rate},accept_invite:{p_code:code},team:{c},
  invite_staff:{p_cafe:c,p_outlet:o,p_email:email},revoke_staff:{p_cafe:c,p_user:id},
  manage_team:{c,op:z.enum(['assign','cancel_invite','add_outlet','edit_outlet']),target:id.nullish(),assignments:z.array(id).max(100).nullish(),outlet_name:text.nullish(),mode:mode.nullish(),enabled:z.boolean().optional(),req:req.nullish()},
  set_earn_rate:{p_cafe:c,p_rate:rate},reward:{c,op:z.enum(['save','pause','resume','activate']),target:id.nullish(),item_name:text.nullish(),serving:text.max(30).nullish(),price:z.int().min(1).max(1000000).nullish(),min_paise:amount.nullish(),req:req.nullish()},
- find_loyalty_customer:phone,register_loyalty_customer:{...phone,p_name:text,email_address:email.nullish(),agree:z.literal(true)},issue_link:{c,customer,email_address:email,evidence:reason},link_customer:{code},
+ find_loyalty_customer:phone,register_loyalty_customer:{...phone,p_name:text,email_address:email.nullish(),agree:z.literal(true)},issue_link:{c,customer,email_address:email,evidence:reason},link_customer:{code},join_loyalty:{c,p_name:text,p_phone:indianMobile,agree:z.literal(true)},
  request_reward:{c,o,customer,amount,req,rule,version:id,original:id.nullish()},
  claim:{claim,op:z.enum(['status','approve','decline','cancel','release']),reason:reason.nullish()},
  portal:{c},recovery:{c},record_loyalty_sale:{c,o,customer,req,amount,rule,receipt_no:text.max(64),claim:claim.nullish(),series:text.max(20).nullish(),business_day:day.nullish(),orders:ids.nullish(),apart:ids.nullish()},
@@ -36,6 +36,7 @@ const operations:Record<string,z.ZodRawShape>={
  overview:{c,o:o.nullable(),day},history:{c,o:o.nullish(),start_day:day.nullish(),end_day:day.nullish(),search,filter_status:text.nullish(),customer:customer.nullish(),sale:sale.nullish(),page_no},
  my_history:{c,page_no},directory:{c,search,page_no},audit:{c,page_no},privacy:{c,op:z.enum(['access','erasure','correction','withdraw'])},cases:{c},
  close_case:{c,case_id:id,reason,corrected_name:text.nullish()},export:{c,customer},
+ setup_menu:{c,req,items:z.array(z.strictObject({name:text,price:z.int().min(100).max(100000000)})).max(200),photo:z.string().max(1500000).startsWith("/9j/").regex(/^[a-zA-Z0-9+/]+={0,2}$/).nullable()},
  menu:{c},menu_manage:{c,op:z.enum(['save','pause','resume']),target:id.nullish(),item_name:text.max(100).nullish(),description:words.max(240).nullish(),category:text.max(40).nullish(),price:z.int().min(100).max(100000000).nullish(),enabled:z.boolean().optional(),req:req.nullish()},
  tables:{c},manage_table:{c,op:z.enum(['add','edit','pause','resume']),target:id.nullish(),outlet:id.nullish(),label:words.min(1).max(30).nullish(),req:req.nullish()},
  order_table:{p_token:tableToken},order_place:{p_token:tableToken,p_items:orderItems,p_note:orderNote.nullish(),p_req:id},
@@ -48,5 +49,7 @@ export function operation(input:unknown){
  const {op,params}=parsed.data;const key=op.slice(5);
  if(!Object.hasOwn(operations,key))return null;
  const args=z.strictObject(operations[key]).safeParse(params);
- return args.success?{op,params:args.data}:null;
+ if(!args.success)return null;
+ if(key==="setup_menu" && !args.data.photo)return null;
+ return {op,params:args.data};
 }

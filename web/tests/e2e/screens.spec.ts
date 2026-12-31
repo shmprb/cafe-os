@@ -3,6 +3,7 @@ import { dirname, join, sep } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { buyer } from "./buyer";
+import { localCode } from "./mail";
 import { account, founder, rows, secondStep, signIn } from "./support/people";
 
 /*
@@ -265,7 +266,12 @@ test("the screens of someone who has not joined a restaurant yet", async ({ cont
 test("a customer's screens", async ({ context, page }) => {
   test.setTimeout(90_000);
   const { has, customer } = await restaurant();
-  await signIn(page, "/auth/login?next=%2Fmy", customer);
+  await page.goto("/my");
+  await page.getByLabel("Email address").fill(customer);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await page.getByLabel("6-digit code").fill(await localCode(customer, "sign-in code"));
+  await page.getByRole("button", { name: "Verify email code" }).click();
+  await expect(page).toHaveURL(/\/my$/);
   await page.close();
   await lookAtAll(context, "customer", has);
 });

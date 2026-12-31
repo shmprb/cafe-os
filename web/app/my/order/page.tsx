@@ -27,7 +27,7 @@ async function TableOrderContent({ query }: { query: Promise<{ t?: string }> }) 
   const { t } = await query;
   const token = typeof t === "string" ? t.trim().toLowerCase() : "";
   const db = await createClient();
-  const signIn = "/auth/login?area=customer&next=" + encodeURIComponent("/my/order" + (token ? "?t=" + token : ""));
+  const signIn = "/auth/login?next=" + encodeURIComponent("/my/order" + (token ? "?t=" + token : ""));
   const who = await whoIs(db);
   if (!who) redirect(signIn);
   if (!/^[0-9a-f]{32}$/.test(token)) {
@@ -38,8 +38,8 @@ async function TableOrderContent({ query }: { query: Promise<{ t?: string }> }) 
   // The database says which of these it is. Its own words are for staff, not for a guest.
   const { status } = explain(error ?? {});
   if (status === 401) redirect(signIn);
-  if (status === 403) return <OrderMessage message="Your account is not linked to this restaurant yet. Ask staff for an invitation code, link it, then scan the table QR again.">
-    <Button variant="primary" label="Enter invitation code" href="/my/link" />
+  if (status === 403) return <OrderMessage message="Your account is not linked to this restaurant yet. Scan the café QR and verify your email to join, then scan the table QR again.">
+    <Button variant="primary" label="How to join" href="/my/link" />
   </OrderMessage>;
   if (status === 409) return <OrderMessage message="This table is not taking orders right now. Ask staff to take your order."><TryAgain /></OrderMessage>;
   console.error("The table page did not load", error?.code || "no code");

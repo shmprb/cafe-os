@@ -9,12 +9,12 @@ import { SideStage } from "./stage";
 import s from "./stage.module.css";
 
 /** The page around signing in and setting up. `actions` sit across from the brand. */
-export function AuthFrame({ children, founder = false, actions }: { children: ReactNode; founder?: boolean; actions?: ReactNode }) {
+export function AuthFrame({ children, founder = false, customer = false, actions }: { children: ReactNode; founder?: boolean; customer?: boolean; actions?: ReactNode }) {
   const brand = founder ? <Brand /> : <Link href="/" label="Maître home" color="inherit"><Brand /></Link>;
   const stage = !founder && !actions; // The founder site serves no public pictures.
   return (
     <div className={s.frame} data-stage={stage || undefined}>
-      {stage && <SideStage />}
+      {stage && <SideStage customer={customer} />}
       <Center role="main" axis={actions ? "horizontal" : "both"} minHeight="100dvh" padding={6}>
         <VStack gap={6} width="100%" maxWidth={actions ? 640 : 440}>
           <HStack hAlign={actions ? "between" : "center"} vAlign="center" gap={4}>{brand}{actions}</HStack>

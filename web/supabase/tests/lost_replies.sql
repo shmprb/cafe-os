@@ -7,7 +7,7 @@ select gen_random_uuid() org, gen_random_uuid() shop, gen_random_uuid() branch, 
  gen_random_uuid() starter, gen_random_uuid() starter_session, gen_random_uuid() waiter, gen_random_uuid() waiter_session,
  gen_random_uuid() guest, gen_random_uuid() guest_session, gen_random_uuid() other, gen_random_uuid() other_session,
  gen_random_uuid() asha, gen_random_uuid() bina, gen_random_uuid() soup, gen_random_uuid() t1, repeat('d',32) token,
- repeat('1',64) opening, repeat('2',64) joining, null::text code, null::uuid made, null::jsonb o;
+ repeat('2',64) joining, null::text code, null::uuid made, null::jsonb o;
 create function pg_temp.sign_as(actor uuid, session_id uuid, aal text) returns void language sql as $$
  select set_config('request.jwt.claims', jsonb_build_object('sub', actor, 'session_id', session_id, 'aal', aal, 'role', 'authenticated')::text, true)
 $$;
@@ -46,17 +46,19 @@ select is(public.cafe_link_customer(code),org,'a fresh code for a link that stan
 update cafe_private.customer_portal_invites i set expires_at=now() from f where i.organisation_id=f.org;
 select throws_ok(format('select public.cafe_link_customer(%L)',code),'P0001','This invitation is unavailable for your email.','an expired code is refused even after it worked') from f;
 
--- An opening code.
-insert into cafe_private.owner_invites(id,email,token_hash,expires_at) select gen_random_uuid(),'lost-starter@example.test',sha256(convert_to(opening,'UTF8')),now()+interval '1 day' from f;
+-- Self-service workspace setup.
 select pg_temp.sign_as(starter,starter_session,'aal2') from f;
-update f set made=public.cafe_open_workspace(opening,'Fresh start','Counter','unique',10);
-select is(public.cafe_open_workspace(opening,'Fresh start','Counter','unique',10),made,'opening again gives the same restaurant') from f;
+update f set made=public.cafe_open_workspace('Fresh start','Counter','unique',10);
+select is(public.cafe_open_workspace('Fresh start','Counter','unique',10),made,'opening again gives the same restaurant') from f;
 select is((select count(*)::int from public.organisation_memberships m,f where m.user_id=f.starter),1,'only one restaurant was opened');
 select pg_temp.sign_as(starter,starter_session,'aal1') from f;
-select throws_ok(format('select public.cafe_open_workspace(%L,%L,%L,%L,10)',opening,'Fresh start','Counter','unique'),'42501','MFA_REQUIRED','a repeat still needs the second step') from f;
+select throws_ok($test$select public.cafe_open_workspace('Fresh start','Counter','unique',10)$test$,'42501','MFA_REQUIRED','a repeat still needs the second step');
 select pg_temp.sign_as(owner_id,owner_session,'aal2') from f;
-select throws_ok(format('select public.cafe_open_workspace(%L,%L,%L,%L,10)',opening,'Fresh start','Counter','unique'),'P0001','Invitation unavailable for this account.','the opening code is no use to another owner') from f;
-select throws_ok(format('select public.cafe_open_workspace(%L,%L,%L,%L,10)',repeat('9',64),'Fresh start','Counter','unique'),'P0001','Invitation unavailable for this account.','an unknown code is refused') from f;
+select is(public.cafe_open_workspace('Fresh start','Counter','unique',10),org,'each owner receives only their own workspace') from f;
+select pg_temp.sign_as(other,other_session,'aal2') from f;
+update auth.users set email_confirmed_at=null where id=(select other from f);
+select throws_ok($test$select public.cafe_open_workspace('Fresh start','Counter','unique',10)$test$,'42501','Sign in again with your confirmed email.','unverified users cannot open a workspace');
+update auth.users set email_confirmed_at=now() where id=(select other from f);
 
 -- Joining at a closed outlet.
 insert into cafe_private.staff_invites(id,organisation_id,outlet_id,email,token_hash,expires_at) select gen_random_uuid(),org,branch,'lost-waiter@example.test',sha256(convert_to(joining,'UTF8')),now()+interval '1 day' from f;

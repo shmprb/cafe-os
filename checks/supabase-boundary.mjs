@@ -16,6 +16,7 @@ const privilegedKey = /^(?:NEXT_PUBLIC_)?(?:SUPABASE_(?:SERVICE_ROLE(?:_KEY)?|SE
 // whatever it is called. Add a name only when it is safe in the hands of the public site.
 const appSettings = new Set([
   "NODE_ENV", "CAFE_SITE", "CAFE_ORIGIN", "CAFE_LISTED", "CAFE_BUILT_FOR", "CAFE_NEXT_DIST",
+  "CAFE_BUILT_SITE", "CAFE_TEAM_ORIGIN", "CAFE_CUSTOMER_ORIGIN", "VERCEL",
   "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
 ]);
 const scriptExtension = /\.(?:[cm]?[jt]s|[jt]sx)$/i;

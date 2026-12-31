@@ -1,8 +1,11 @@
 {
-  "updated": "2026-12-27",
+  "updated": "2026-12-31",
   "focus": "commercial-pilot",
   "nextSteps": [
-    "Review the separate founder site at http://founder.localhost:3341/ and customer site at http://127.0.0.1:3331/. See docs/super-admin.md. Plan hosted identity separation, recovery and directory timing tests before rollout. Review Phase 2 separately.",
+    "Verify a live customer receives the six-digit email code, joins from a printed café QR and sees the correct points. Check the signed-in owner print flow and an uploaded menu.",
+    "Verify the required menu image upload with a signed-in owner. Check the image in rewards and add orderable items under Menu.",
+    "Verify hosted owner signup with a six-digit confirmation template and custom SMTP. Test staff invitations and owner MFA.",
+    "Review the separate founder, customer and team sites. Test email sign-in and table ordering with a seeded local database. See docs/super-admin.md. Plan hosted identity separation, recovery and directory timing tests before rollout. Review Phase 2 separately.",
     "Open the screens in docs/design.md on a physical phone and in Safari. Only Chrome has been tested. Then run the browser tests with npm run test:e2e, which the gate does not include.",
     "Before the site is public, connect the enquiry form's per-visitor limit and set up hosting as described in docs/pilot-readiness.md.",
     "Scan printed QR samples from a physical phone on a reachable test site and record the results. See docs/marketing.md. Keep provider delivery disabled until approved templates, sender mapping, recipient permissions and delivery reports are verified.",

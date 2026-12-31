@@ -22,7 +22,7 @@ import s from "./store.module.css";
 import { OrderTicket, Outlets, Planner } from "./play";
 
 const steps = [
-  ["Set it up", "Accept your invitation, add your outlets and staff, then set the points rate and the free items."],
+  ["Set it up", "Verify your email, add your outlets and staff, then set the points rate and the free items."],
   ["Record the bill", "Ask the customer for their mobile number. Enter the bill amount and the receipt number from your billing system."],
   ["Give the reward", "The customer approves it on their own phone. The points are deducted when you save the receipt."],
 ];
@@ -41,7 +41,7 @@ function TableCode() {
 
 function Band({ id, muted, children }: { id?: string; muted?: boolean; children: ReactNode }) {
   return (
-    <Section id={id} variant={muted ? "muted" : "transparent"} padding={6} paddingBlock={10}>
+    <Section id={id} className={s.band} variant={muted ? "muted" : "transparent"} padding={6} paddingBlock={10}>
       <VStack hAlign="center"><VStack gap={8} width="100%" maxWidth={1080}>{children}</VStack></VStack>
     </Section>
   );
@@ -68,10 +68,11 @@ export function Storefront() {
             heading={<TopNavHeading logo={<Dome />} heading="Maître" headingHref="/" />}
             endContent={<Button label="Sign in" href="/auth/login" />}
           >
-            <TopNavItem label="Rewards" href="#rewards" />
-            <TopNavItem label="Table orders" href="#tables" />
-            <TopNavItem label="Pricing" href="#pricing" />
-            <TopNavItem label="Questions" href="#faq" />
+            <TopNavItem as="a" label="Rewards" href="#rewards" />
+            <TopNavItem as="a" label="Table orders" href="#tables" />
+            <TopNavItem as="a" label="Marketing" href="#marketing" />
+            <TopNavItem as="a" label="Pricing" href="#pricing" />
+            <TopNavItem as="a" label="Questions" href="#faq" />
           </TopNav>
         }
       >
@@ -82,10 +83,10 @@ export function Storefront() {
               <Text as="p" type="large" weight="normal" color="secondary" justify="center" textWrap="balance">For restaurants in India. Record points, give free items and take orders from the table, beside the billing system you already use.</Text>
             </VStack>
             <HStack gap={3} wrap="wrap" hAlign="center">
-              <Button label="Request an invitation" variant="primary" size="lg" href="#contact" data-topic="Invitation" />
-              <Button label="Create your account" size="lg" href="/auth/sign-up" />
+              <Button label="Create your account" variant="primary" size="lg" href="/auth/sign-up" />
+              <Button as="a" label="Contact us" size="lg" href="#contact" data-topic="Demo" />
             </HStack>
-            <Text color="secondary" justify="center">Invite-only for now. Use the email address we invited.</Text>
+            <Text color="secondary" justify="center">Owners can sign up with a verified email.</Text>
           </VStack>
           <Demo />
         </Stage>
@@ -110,7 +111,41 @@ export function Storefront() {
           <Outlets />
         </Band>
 
-        <Band id="steps">
+        <Band id="marketing">
+          <Title title="Marketing campaigns for your regulars">
+            Send a one-time offer to a group of customers or set up a campaign that runs automatically.
+            Members see offers in their portal and can opt in to SMS or WhatsApp.
+          </Title>
+          <Grid columns={{ minWidth: 280, max: 2 }} gap={6}>
+            <MediaTheme mode="dark">
+              <div className={s.offer}>
+                <VStack gap={2}>
+                  <Text color="secondary">Sample birthday offer</Text>
+                  <Heading level={3}>Happy birthday, Aarav!</Heading>
+                  <Text as="p">Enjoy a free dessert on your next visit to Corner Cup.</Text>
+                </VStack>
+                {/* eslint-disable-next-line @next/next/no-img-element -- already sized and compressed */}
+                <img src="/landing/dessert.webp" width={480} height={480} alt="" loading="lazy" />
+              </div>
+            </MediaTheme>
+            <VStack gap={5}>
+              <VStack gap={1}>
+                <Heading level={3}>Welcome new members</Heading>
+                <Text as="p" color="secondary">Send a welcome offer when someone joins, then follow up after their first visit or when they come back.</Text>
+              </VStack>
+              <VStack gap={1}>
+                <Heading level={3}>Bring regulars back</Heading>
+                <Text as="p" color="secondary">Invite customers back after 30 days away, or celebrate a birthday or anniversary with a yearly offer.</Text>
+              </VStack>
+              <VStack gap={1}>
+                <Heading level={3}>Reward referrals</Heading>
+                <Text as="p" color="secondary">When a referred friend makes their first paid visit, both friends receive a voucher.</Text>
+              </VStack>
+            </VStack>
+          </Grid>
+        </Band>
+
+        <Band id="steps" muted>
           <Title title="How it works" />
           <Grid columns={{ minWidth: 240, max: 3 }} gap={8}>
             {steps.map(([title, body]) => (
@@ -122,7 +157,7 @@ export function Storefront() {
           </Grid>
         </Band>
 
-        <Band id="pricing" muted>
+        <Band id="pricing">
           <Title title="Sample monthly prices">We are still setting prices. These are samples, and nothing is charged during the pilot. <Link type="inherit" hasUnderline href="/protected/owner/subscription">Manage your subscription</Link></Title>
           <Grid columns={{ minWidth: 280, max: 2 }} gap={6}>
             {LANDING_PLANS.map((plan) => (
@@ -136,7 +171,7 @@ export function Storefront() {
                   <List density="compact" edge="flush">
                     {plan.features.map((feature) => <ListItem key={feature} align="first-line" label={<Text>{feature}</Text>} startContent={<Icon icon="check" size="sm" />} />)}
                   </List>
-                  <Button label={`Request ${plan.name}`} width="100%" href="#contact" data-topic={plan.name} />
+                  <Button as="a" label={`Request ${plan.name}`} width="100%" href="#contact" data-topic={plan.name} />
                 </VStack>
               </Card>
             ))}
@@ -155,14 +190,14 @@ export function Storefront() {
         </Band>
 
         <Band id="contact" muted>
-          <Title title="Request an invitation">Tell us about your restaurant, or ask for help with an account. This is a test version: use made-up details only.</Title>
+          <Title title="Contact us">Tell us about your restaurant, or ask for help with an account. Use made-up details for this test version.</Title>
           <Enquiry />
         </Band>
       </AppShell>
       <MediaTheme mode="dark">
         <footer className={s.foot}>
           <HStack gap={5} wrap="wrap" hAlign="center">
-            <Link color="secondary" href="#contact" data-topic="Support">Contact support</Link>
+            <Link as="a" color="secondary" href="#contact" data-topic="Support">Contact support</Link>
             <Link color="secondary" href="/auth/login">Sign in</Link>
           </HStack>
           <p className={s.word} aria-hidden="true">

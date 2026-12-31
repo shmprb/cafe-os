@@ -1,4 +1,4 @@
-import { founderHost, sessionCookies } from "../site";
+import { browserSite, sessionCookies } from "../site";
 
 /**
  * Waits for an answer for at most 20 seconds. However it fails, by a dropped connection, a download
@@ -26,13 +26,14 @@ const request: typeof fetch = (input, init) => reach(async (signal) => {
 /** Sign-in for the browser. The library is large, so it is fetched when someone signs in or out, never with a page. */
 export async function createClient() {
   const { createBrowserClient } = await reach(() => import("@supabase/ssr"));
-  const founder = window.location.hostname === founderHost;
+  const site = browserSite(window.location.hostname);
+  const founder = site === "founder";
   const { auth } = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       global: { fetch: request },
-      cookieOptions: sessionCookies(founder, window.location.protocol === "https:"),
+      cookieOptions: sessionCookies(founder, window.location.protocol === "https:", site === "customer"),
       ...(founder && { auth: { detectSessionInUrl: false } }),
     },
   );

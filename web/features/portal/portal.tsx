@@ -97,7 +97,7 @@ export function Portal({ view, cafe, workspace, source, first }: {
     if (busy) return;
     const normalized = code.trim().toLowerCase();
     setOutcome(undefined);
-    if (!passes(/^(?:[0-9a-f]{32}|[0-9a-f]{64})$/.test(normalized) ? {} : { code: "The invitation code has 32 or 64 letters and digits. Enter all of it." })) return;
+    if (!passes(/^(?:[0-9a-f]{32}|[0-9a-f]{64})$/.test(normalized) ? {} : { code: "The recovery code has 32 or 64 letters and digits. Enter all of it." })) return;
     setBusy("link");
     try {
       // A code links one person once, so the same code can be sent again after a lost reply.
@@ -138,15 +138,18 @@ export function Portal({ view, cafe, workspace, source, first }: {
   }
 
   if (view === "link") return <VStack as="section" gap={6}>
-      <PageHeader title="Link a restaurant" description="Ask staff for an invitation code. It works once and expires after 15 minutes." />
+      <PageHeader title="Link a restaurant" description="Scan the café QR, verify your email and join with your name and mobile number." />
+      <details>
+        <summary>Recover an existing account with a recovery code</summary>
       <form method="post" onSubmit={(event) => void linkCustomer(event)} noValidate>
         <VStack gap={4}>
           {news && <Notice>{news}</Notice>}
-          <TextInput ref={keep("code")} label="Invitation code" isRequired htmlName="code" autoComplete="one-time-code" autoCapitalize="none" hasSpellCheck={false} width="100%" value={code} status={status("code")} onChange={(value) => { clear(); setCode(limit(cleanCode(value), 64)); }} isDisabled={Boolean(busy)} />
+          <TextInput ref={keep("code")} label="Recovery code" isRequired htmlName="code" autoComplete="one-time-code" autoCapitalize="none" hasSpellCheck={false} width="100%" value={code} status={status("code")} onChange={(value) => { clear(); setCode(limit(cleanCode(value), 64)); }} isDisabled={Boolean(busy)} />
           <Text as="p" color="secondary">You are signed in as {workspace.email}. The restaurant must have this email address for you. If the code fails, check the address with staff and ask for a new code.</Text>
           <HStack gap={2} wrap="wrap"><Button type="submit" variant="primary" label="Link restaurant" isLoading={Boolean(busy)} /><Button label="Account" href={pathTo("account", cafe?.id)} /></HStack>
         </VStack>
       </form>
+      </details>
     </VStack>;
 
   const linked = ended ? undefined : cafe;
@@ -157,7 +160,7 @@ export function Portal({ view, cafe, workspace, source, first }: {
       {approved.map((claim) => <ApprovedReward key={claim.id} claim={claim} fresh={answers[claim.id] === "approve"} />)}
       {ended && cafe && <Banner status="error" role="alert" title={`You no longer have access to ${cafe.name}`} description="Open your points again. If that does not help, ask its staff." endContent={<Button label="Go to my points" size="sm" onClick={() => { router.replace(pages.home.path); router.refresh(); }} />} />}
       {news && !(asking && outcome?.claim === asking) && <Notice tone="info">{news}</Notice>}
-      {!cafe && view !== "account" && <EmptyState icon={<Dome size={56} />} headingLevel={view === "home" ? 1 : 2} title="No restaurant linked yet" description="Your points and rewards appear here after you link a restaurant. Ask its staff for an invitation code." actions={<Button variant="primary" label="Enter invitation code" href={pages.link.path} />} />}
+      {!cafe && view !== "account" && <EmptyState icon={<Dome size={56} />} headingLevel={view === "home" ? 1 : 2} title="No restaurant linked yet" description="Scan a café QR to join and see your points and rewards." actions={<Button variant="primary" label="How to join" href={pages.link.path} />} />}
       {linked && view === "home" && !live.data && <PageHeader title={linked.name} />}
       {linked && view === "home" && <Loaded live={live} loading="Loading your points" failed="Your points did not load">{(data) => <Home cafe={linked} data={data} club={club} source={source} />}</Loaded>}
       {linked && view === "rewards" && <Loaded live={live} loading="Loading your points" failed="Your rewards did not load">{(data) => <Rewards data={data} />}</Loaded>}
@@ -173,7 +176,7 @@ export function Portal({ view, cafe, workspace, source, first }: {
           </PageSection>
           <PageSection title="Signed in as">
             <Text wordBreak="break-word">{workspace.email}</Text>
-            <HStack gap={2} wrap="wrap"><Button label={linked ? "Link another restaurant" : "Link a restaurant"} href={pathTo("link", linked?.id)} /><SignOut customer /></HStack>
+            <HStack gap={2} wrap="wrap"><Button label={linked ? "Link another restaurant" : "Link a restaurant"} href={pathTo("link", linked?.id)} /><SignOut /></HStack>
           </PageSection>
         </VStack>
       </Grid>}

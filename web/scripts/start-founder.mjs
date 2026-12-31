@@ -1,4 +1,4 @@
-// A second process shares the build and data, with its own origin and cookies.
+// Each site shares the build and data, with its own origin and cookies.
 import { spawn } from "node:child_process";
 const port = Number(process.env.FOUNDER_PORT ?? 3341);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("Invalid founder port");

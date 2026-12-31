@@ -34,10 +34,10 @@ const steps: [Order["status"], string][] = [["received", "Received"], ["preparin
 const finished = (order: Order) => order.status === "served" && order.payment === "paid";
 
 /** The menu scrolls between a bar that says where you are and one that sends the order. */
-export function TableFrame({ header, footer, children }: { header?: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode }) {
+export function TableFrame({ header, footer, children, pointsHref = "/my" }: { pointsHref?: string; header?: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode }) {
   return <AppShell
     variant="surface"
-    topNav={<TopNav heading={<TopNavHeading logo={<Dome />} heading="Maître" headingHref="/my" />} endContent={<Button variant="ghost" label="My points" href="/my" />} />}
+    topNav={<TopNav heading={<TopNavHeading logo={<Dome />} heading="Maître" headingHref={pointsHref} />} endContent={<Button variant="ghost" label="My points" href={pointsHref} />} />}
   >
     <Layout contentWidth={1040} padding={4} defaultHasDividers header={header} footer={footer} content={<LayoutContent>{children}</LayoutContent>} />
   </AppShell>;

@@ -61,7 +61,7 @@ test("a dish, reward, table, outlet and campaign are each added once when replie
     await loseReplies(page, "cafe_reward", 3);
     await press(page, "Add reward");
     await page.getByRole("combobox", { name: "Item" }).click();
-    await page.getByRole("option", { name: "Brownie" }).click();
+    await page.getByRole("option", { name: "Stew" }).click();
     await page.getByLabel("Size or portion").fill("Regular");
     await page.getByRole("spinbutton", { name: "Cost in points" }).fill("700");
     await page.getByRole("spinbutton", { name: /Minimum bill/ }).fill("300");
@@ -76,7 +76,7 @@ test("a dish, reward, table, outlet and campaign are each added once when replie
     await press(page, "Save reward");
     await expect(said(page, "Reward added.")).toBeVisible();
     await expect(page.getByRole("list", { name: "Rewards, fewest points first" }).getByRole("listitem")).toHaveCount(1);
-    expect(await rows("select v.item, v.cost from public.loyalty_reward_versions v where v.organisation_id=$1", [cafe])).toEqual([{ item: "Brownie", cost: 700 }]);
+    expect(await rows("select v.item, v.cost from public.loyalty_reward_versions v where v.organisation_id=$1", [cafe])).toEqual([{ item: "Stew", cost: 700 }]);
     await page.unrouteAll();
     await press(page, "Add reward");
     await expect(page.getByLabel("Size or portion")).toHaveValue("");
@@ -130,25 +130,25 @@ test("a dish, reward, table, outlet and campaign are each added once when replie
   });
 });
 
-test("setting up a restaurant adds its first reward once when replies are lost", async ({ page }) => {
+test("setting up a restaurant saves its menu once when replies are lost", async ({ page }) => {
   const { email, cafe } = await owner(false);
   await signIn(page, "/auth/login?next=%2Fonboarding%3Fkind%3Downer", email);
   await page.getByRole("link", { name: "Continue to two-step verification" }).click();
   await secondStep(page);
-  await expect(page.getByRole("heading", { name: "Add your first reward" })).toBeVisible();
-  await loseReplies(page, "cafe_reward", 3, ({ op }) => op === "save");
-  await page.getByRole("combobox", { name: "Item" }).click();
-  await page.getByRole("option", { name: "Tea" }).click();
-  await page.getByLabel("Size or portion").fill("Regular");
-  await page.getByRole("spinbutton", { name: "Cost in points" }).fill("400");
-  await page.getByRole("spinbutton", { name: /Minimum bill/ }).fill("200");
-  await press(page, "Save reward");
-  await expect(page.getByText(/this step may already be saved/)).toBeVisible();
-  await page.getByRole("spinbutton", { name: "Cost in points" }).fill("450");
-  await press(page, "Save reward");
-  await expect(page.getByRole("heading", { name: "Ready to go live" })).toBeVisible();
-  expect(await rows("select v.cost from public.loyalty_rewards w join public.loyalty_reward_versions v on v.id=w.current_version where w.organisation_id=$1", [cafe])).toEqual([{ cost: 450 }]);
-  await loseReplies(page, "cafe_reward", 2, ({ op }) => op === "activate");
+  await expect(page.getByRole("heading", { name: "Add your menu" })).toBeVisible();
+  await page.getByLabel("Upload menu").setInputFiles({
+    name: "menu.png", mimeType: "image/png", buffer: await page.screenshot(),
+  });
+  await expect(page.getByAltText("Your menu photo")).toBeVisible();
+  await press(page, "Review menu");
+  await expect(page.getByRole("heading", { name: "Review and go live" })).toBeVisible();
+  await loseReplies(page, "cafe_setup_menu", 3);
   await press(page, "Activate loyalty");
-  await expect(page).toHaveURL(/\/protected\/owner$/);
+  await expect(page.getByText(/this step may already be saved/)).toBeVisible();
+  await press(page, "Activate loyalty");
+  await expect(page).toHaveURL(/\/protected\/owner\/rewards$/);
+  expect(await rows("select organisation_id from cafe_private.menu_photos where organisation_id=$1", [cafe])).toHaveLength(1);
+  await press(page, "Add reward");
+  await expect(page.getByAltText("Uploaded menu")).toBeVisible();
+  await expect(page.getByLabel("Item from your menu photo")).toBeVisible();
 });
